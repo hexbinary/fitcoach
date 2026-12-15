@@ -63,8 +63,10 @@ One program, `fitcoach`, from a workspace of small crates:
 - `crates/store`: the data folder, raw files, database. Knows nothing about
   Garmin, Peloton or Claude.
 - `crates/app`: the program. Connects the others; no calculations in it.
-- Planned: `crates/sources` with live sync, and `crates/core` with the
-  calculations. `core` does no I/O: no files, database, network or clock.
+- `crates/sources`: live sync from Garmin and Peloton into the raw store
+  (ADR-0002). Only reads, and cannot log in.
+- Planned: `crates/core` with the calculations. It does no I/O: no files,
+  database, network or clock.
 
 Debug builds default to the `fitcoach-dev` data folder. Never point
 `FITCOACH_HOME` at the real one from a development build without asking.

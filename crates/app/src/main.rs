@@ -6,17 +6,20 @@
 mod fail;
 mod import;
 mod paths;
+mod sync;
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use fitcoach_store::{DataFolder, RawStore, Verified};
+use fitcoach_store::{DataFolder, RawStore, Source, Verified};
 use jiff::Timestamp;
+use jiff::civil::Date;
 use serde_json::{Value, json};
 
 use crate::fail::AppError;
+use crate::sync::Went;
 
 /// A personal endurance and strength coach you run for yourself.
 #[derive(Debug, Parser)]
@@ -25,7 +28,8 @@ use crate::fail::AppError;
     version,
     after_help = "Your data is kept in one folder outside this program. Set \
         FITCOACH_HOME to choose another.\n\nExit codes: 0 ok, 1 internal, 2 invalid input, 3 finished, \
-        but the result lists problems."
+        but the result lists problems, 4 a person has to log in, 5 a sync stopped early: try \
+        again later."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -42,6 +46,25 @@ enum Command {
         /// The folder that contains `garmin` and `peloton`.
         folder: PathBuf,
     },
+    /// Bring in what is new from Garmin and Peloton. The first time, that is
+    /// all history, which takes hours for Garmin: it can be stopped at any
+    /// moment, and the next sync carries on. Only reads, with the logins
+    /// kept by the `connectstack` and `spinstack` commands.
+    Sync {
+        /// Only this source. Otherwise both.
+        #[arg(value_parser = source, value_name = "garmin|peloton")]
+        source: Option<Source>,
+        /// Nothing before this day. Otherwise back to the first day with
+        /// data, which is found by itself.
+        #[arg(long, value_name = "YYYY-MM-DD")]
+        since: Option<Date>,
+        /// At most this many reads from each source.
+        #[arg(long)]
+        limit: Option<u64>,
+        /// Say on stderr which month is being fetched.
+        #[arg(long)]
+        progress: bool,
+    },
     /// Check that the original data is complete and undamaged.
     Verify,
     /// Write a complete, checked copy of the original data.
@@ -56,17 +79,30 @@ enum Command {
 /// Finished, but the result lists problems.
 const PROBLEMS: u8 = 3;
 
-/// A command's result, and whether all is well.
-type Outcome = (Value, bool);
+/// A person has to log in.
+const LOGIN_REQUIRED: u8 = 4;
+/// A sync stopped before the end. The next one carries on.
+const STOPPED_EARLY: u8 = 5;
+
+/// A command's result, and its exit code.
+type Outcome = (Value, u8);
+
+fn source(name: &str) -> Result<Source, String> {
+    let found = Source::ALL.into_iter().find(|s| s.name() == name);
+    found.ok_or_else(|| "it is garmin or peloton".to_owned())
+}
+
+const fn exit(good: bool) -> u8 {
+    if good { 0 } else { PROBLEMS }
+}
 
 fn main() -> ExitCode {
     let result = match Cli::try_parse() {
         Ok(cli) => run(cli.command),
         Err(err) => return fail::from_clap(&err),
     };
-    match result.and_then(|(value, good)| print(&value).map(|()| good)) {
-        Ok(true) => ExitCode::SUCCESS,
-        Ok(false) => ExitCode::from(PROBLEMS),
+    match result.and_then(|(value, code)| print(&value).map(|()| code)) {
+        Ok(code) => ExitCode::from(code),
         Err(err) => err.report(),
     }
 }
@@ -82,7 +118,29 @@ fn run(command: Command) -> Result<Outcome, AppError> {
                     from.display()
                 )));
             }
-            import::v2(&mut RawStore::open(&folder)?, &from)
+            let (value, good) = import::v2(&mut RawStore::open(&folder)?, &from)?;
+            Ok((value, exit(good)))
+        }
+        Command::Sync {
+            source,
+            since,
+            limit,
+            progress,
+        } => {
+            let asked = sync::Asked {
+                source,
+                since,
+                limit,
+                progress,
+            };
+            let (value, went) = sync::sync(&folder, &asked)?;
+            let code = match went {
+                Went::Well => 0,
+                Went::WithProblems => PROBLEMS,
+                Went::NeedsLogin => LOGIN_REQUIRED,
+                Went::StoppedEarly => STOPPED_EARLY,
+            };
+            Ok((value, code))
         }
         Command::Verify => Ok(checked(&existing(&folder)?.verify()?, None)),
         Command::Backup { to } => backup(&folder, to),
@@ -111,8 +169,9 @@ fn status(folder: &DataFolder) -> Result<Outcome, AppError> {
             "data_folder": folder.path().display().to_string(),
             "data_folder_exists": folder.exists(),
             "raw": raw,
+            "last_sync": sync::last(folder),
         }),
-        true,
+        0,
     ))
 }
 
@@ -158,7 +217,7 @@ fn checked(verified: &Verified, file: Option<&Path>) -> Outcome {
     if let Some(file) = file.filter(|_| good) {
         value["file"] = file.display().to_string().into();
     }
-    (value, good)
+    (value, exit(good))
 }
 
 fn print(value: &Value) -> Result<(), AppError> {

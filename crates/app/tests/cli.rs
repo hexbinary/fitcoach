@@ -180,3 +180,30 @@ fn data_can_be_verified_and_backed_up() {
     std::fs::create_dir(disk.join(".git")).unwrap();
     assert_eq!(to(&disk).status.code(), Some(2), "never into a repository");
 }
+
+/// No login to use: the command's own folders are empty ones.
+#[test]
+fn a_sync_without_a_login_says_who_has_to_do_what() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().join("data");
+    let sync = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_fitcoach"))
+            .args(args)
+            .env("FITCOACH_HOME", &home)
+            .env("CONNECTSTACK_HOME", tmp.path().join("garmin"))
+            .env("SPINSTACK_HOME", tmp.path().join("peloton"))
+            .output()
+            .unwrap()
+    };
+    let out = sync(&["sync"]);
+    assert_eq!(out.status.code(), Some(4));
+    let result = json(&out.stdout);
+    for (source, command) in [("garmin", "connectstack"), ("peloton", "spinstack")] {
+        assert_eq!(result[source]["outcome"], "login_required");
+        let message = result[source]["message"].as_str().unwrap();
+        assert!(message.contains(&format!("`{command} auth login`")));
+    }
+    let status = json(&fitcoach(&home, &["status"]).stdout);
+    assert_eq!(status["last_sync"]["garmin"]["outcome"], "login_required");
+    assert_eq!(sync(&["sync", "strava"]).status.code(), Some(2));
+}

@@ -10,9 +10,12 @@ publish.workspace = true
 
 [dependencies]
 clap.workspace = true
+fitcoach-sources.workspace = true
 fitcoach-store.workspace = true
-jiff.workspace = true
+# The system's time zone, to know which day it is here.
+jiff = { workspace = true, features = ["tz-system", "tzdb-zoneinfo"] }
 serde_json.workspace = true
+tokio = { workspace = true, features = ["net"] }
 zstd.workspace = true
 
 [dev-dependencies]

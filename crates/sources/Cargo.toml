@@ -1,0 +1,25 @@
+[package]
+name = "fitcoach-sources"
+description = "Brings a person's Garmin and Peloton data into fitcoach's raw store"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+connectstack.workspace = true
+fitcoach-store.workspace = true
+jiff.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+spinstack.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros"] }
+
+[lints]
+workspace = true

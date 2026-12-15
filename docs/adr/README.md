@@ -5,3 +5,4 @@ One file per decision, numbered. An accepted ADR is never edited: a later one su
 | ADR | Decides | Status |
 |---|---|---|
 | [0001](0001-raw-store.md) | Original Garmin and Peloton data: one append-only database, each content stored once | accepted |
+| [0002](0002-live-sync.md) | Live sync: resumable, finds where history starts, uses the sibling commands' logins | accepted |

@@ -1,6 +1,7 @@
 //! The raw store: original data, append-only, each content kept once
 //! (ADR-0001).
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use jiff::Timestamp;
@@ -380,6 +381,62 @@ impl RawStore {
         Ok(items.collect::<Result<_, _>>()?)
     }
 
+    /// When each item of one kind was last fetched.
+    ///
+    /// # Errors
+    ///
+    /// If the database refuses.
+    pub fn last_fetches(
+        &self,
+        source: Source,
+        kind: &str,
+    ) -> Result<BTreeMap<String, Timestamp>, RawError> {
+        let mut query = self.db.prepare_cached(
+            "select item, max(fetched_at) from fetch
+             where source = ?1 and kind = ?2 group by item",
+        )?;
+        let rows = query.query_map([source.name(), kind], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })?;
+        rows.map(|row| {
+            let (item, at) = row?;
+            let at = at
+                .parse()
+                .map_err(|_| RawError::Time(format!("{} {kind} {item}", source.name())))?;
+            Ok((item, at))
+        })
+        .collect()
+    }
+
+    /// Every distinct content ever fetched of one kind, whatever the item,
+    /// oldest first by its latest fetch. For lists read page by page, where
+    /// things move from one page to the next.
+    ///
+    /// # Errors
+    ///
+    /// [`RawError::Damaged`] if a content does not match its checksum.
+    pub fn history(&self, source: Source, kind: &str) -> Result<Vec<Content>, RawError> {
+        let mut query = self.db.prepare_cached(
+            "select p.hash, p.format, p.size, p.body
+             from payload p join (
+                 select hash, max(fetched_at) as at from fetch
+                 where source = ?1 and kind = ?2 group by hash
+             ) f using (hash)
+             order by f.at",
+        )?;
+        let mut rows = query.query([source.name(), kind])?;
+        let mut contents = Vec::new();
+        while let Some(row) = rows.next()? {
+            let stored = Stored::from_row(row, 0)?;
+            contents.push(
+                stored
+                    .open()
+                    .ok_or_else(|| RawError::Damaged(format!("{} {kind}", source.name())))?,
+            );
+        }
+        Ok(contents)
+    }
+
     /// How much the store holds.
     ///
     /// # Errors
@@ -659,6 +716,23 @@ mod tests {
 
     const MORNING: &str = "2030-01-02T07:00:00Z";
     const NOON: &str = "2030-01-02T12:00:00Z";
+
+    #[test]
+    fn last_fetches_and_history_cover_every_fetch() {
+        let home = home();
+        let mut raw = RawStore::open(&home.folder).unwrap();
+        let (old, new) = (Content::Json(json!([1])), Content::Json(json!([2])));
+        raw.record(sleep(MORNING), &old).unwrap();
+        raw.record(sleep(NOON), &new).unwrap();
+        let last = raw.last_fetches(Source::Garmin, "sleep").unwrap();
+        assert_eq!(last["2030-01-02"], NOON.parse::<Timestamp>().unwrap());
+        assert!(
+            raw.last_fetches(Source::Peloton, "sleep")
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(raw.history(Source::Garmin, "sleep").unwrap(), [old, new]);
+    }
 
     #[test]
     fn a_repeat_adds_a_fetch_and_no_content() {
