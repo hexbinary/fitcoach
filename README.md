@@ -36,6 +36,7 @@ Your data is in `~/Library/Application Support/fitcoach` on macOS and `~/.local/
 | Doc | What it holds |
 |---|---|
 | [docs/plan.md](docs/plan.md) | **Start here.** What makes it an effective coach, the design decisions, the build order and how we'll know it works |
+| [docs/adr/](docs/adr/README.md) | Decisions, one file each |
 | [docs/practices.md](docs/practices.md) | How the code is set up, and why each dependency is here |
 | [docs/modules.md](docs/modules.md) | Parts list: the modules, how they are tested, and what is still to decide |
 | [docs/prior-work.md](docs/prior-work.md) | The two earlier versions, and what they taught |

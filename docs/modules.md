@@ -35,8 +35,8 @@ Principles 4 to 7 each answer a defect the v2 audit demonstrated.
 ### A · Foundation
 | # | Module | Owns | Notes |
 |---|---|---|---|
-| A1 | Storage | SQLite, migrations, transactions | One database file |
-| A2 | Raw store | Compressed original responses and files, with an index | Proven in v2; keep |
+| A1 | Storage | SQLite, migrations, transactions | `fitcoach.db`: calculated results and what the athlete enters |
+| A2 | Raw store | Original Garmin and Peloton data, append-only | `raw.db`, see [ADR-0001](adr/0001-raw-store.md) |
 | A3 | Time | Time zones, wake dates, training weeks, "today" | An injected clock, so every date rule can be tested |
 | A4 | Config and secrets | Paths, settings, credentials | Reuse the stores in spinstack and connectstack |
 | A5 | Jobs | Schedule, retries, catch-up after sleep or downtime | One background process |
