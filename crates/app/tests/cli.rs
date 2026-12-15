@@ -64,3 +64,119 @@ fn bad_arguments_are_one_json_error() {
         assert_eq!(json(&out.stderr)["error"], "invalid_input");
     }
 }
+
+/// A v2 folder with invented data: two fetches of one night that are the
+/// same but for field order, a FIT file, and a Strava file that would fail
+/// to import if it were ever opened.
+fn v2_folder(root: &Path) -> std::path::PathBuf {
+    let landing = root.join("landing");
+    let night = "garmin/sleep/2030-01-02";
+    for (path, bytes) in [
+        (
+            format!("{night}/2030-01-02T07-00-00.000Z.json.zst"),
+            &br#"{"score":80,"a":1.5}"#[..],
+        ),
+        (
+            format!("{night}/2030-01-02T12-00-00.000Z.json.zst"),
+            br#"{"a":1.5,"score":80}"#,
+        ),
+        (
+            "garmin/activity_fit/1/2030-01-02T12-00-00.000Z.fit.zst".to_owned(),
+            &[14, 0, 255],
+        ),
+        (
+            "peloton/me/self/2030-01-02T12-00-00.000Z.json.zst".to_owned(),
+            b"null",
+        ),
+        (
+            "strava/activity/1/not-a-time.json.zst".to_owned(),
+            b"not json",
+        ),
+    ] {
+        let path = landing.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, zstd::bulk::compress(bytes, 3).unwrap()).unwrap();
+    }
+    std::fs::write(landing.join(".DS_Store"), "").unwrap();
+    landing
+}
+
+#[test]
+fn importing_accounts_for_every_file_and_can_be_repeated() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().join("data");
+    let landing = v2_folder(tmp.path());
+    let import = || fitcoach(&home, &["import-v2", landing.to_str().unwrap()]);
+
+    let first = import();
+    assert!(first.status.success());
+    let first = json(&first.stdout);
+    assert_eq!(first["files_found"], 4);
+    assert_eq!(first["new_contents"], 3);
+    assert_eq!(first["repeats"], 1);
+    assert_eq!(first["refused"], 0);
+    assert_eq!(first["skipped_unopened"], serde_json::json!(["strava"]));
+    let before = json(&fitcoach(&home, &["status"]).stdout);
+    assert_eq!(before["raw"]["sources"]["garmin"]["fetches"], 3);
+    assert_eq!(before["raw"]["sources"]["strava"], serde_json::Value::Null);
+
+    let second = json(&import().stdout);
+    assert_eq!(second["already_recorded"], 4);
+    assert_eq!(second["new_contents"], 0);
+    assert_eq!(json(&fitcoach(&home, &["status"]).stdout), before);
+}
+
+#[test]
+fn a_bad_file_is_named_and_the_rest_is_imported() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().join("data");
+    let landing = v2_folder(tmp.path());
+    let night = landing.join("garmin/sleep/2030-01-02");
+    std::fs::write(night.join("2030-01-03T07-00-00.000Z.json.zst"), "damaged").unwrap();
+    std::fs::write(night.join("notes.txt"), "").unwrap();
+    let out = fitcoach(&home, &["import-v2", landing.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(3));
+    let report = json(&out.stdout);
+    assert_eq!(report["files_found"], 6);
+    assert_eq!(report["refused"], 2);
+    assert_eq!(report["new_contents"], 3);
+    let named = report["refused_files"].to_string();
+    assert!(named.contains("2030-01-03T07") && named.contains("notes.txt"));
+}
+
+#[test]
+fn the_wrong_folder_is_an_input_error() {
+    let tmp = tempfile::tempdir().unwrap();
+    let out = fitcoach(
+        &tmp.path().join("data"),
+        &["import-v2", tmp.path().to_str().unwrap()],
+    );
+    assert_eq!(out.status.code(), Some(2));
+}
+
+#[test]
+fn data_can_be_verified_and_backed_up() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().join("data");
+    assert_eq!(fitcoach(&home, &["verify"]).status.code(), Some(2));
+    let landing = v2_folder(tmp.path());
+    fitcoach(&home, &["import-v2", landing.to_str().unwrap()]);
+
+    let verified = json(&fitcoach(&home, &["verify"]).stdout);
+    assert_eq!(verified["ok"], true);
+    assert_eq!(verified["contents_checked"], 3);
+
+    let disk = tmp.path().join("disk");
+    let to = |folder: &Path| fitcoach(&home, &["backup", "--to", folder.to_str().unwrap()]);
+    assert_eq!(
+        to(&disk).status.code(),
+        Some(2),
+        "a missing disk is an error"
+    );
+    std::fs::create_dir(&disk).unwrap();
+    let backup = json(&to(&disk).stdout);
+    assert!(Path::new(backup["file"].as_str().unwrap()).is_file());
+
+    std::fs::create_dir(disk.join(".git")).unwrap();
+    assert_eq!(to(&disk).status.code(), Some(2), "never into a repository");
+}

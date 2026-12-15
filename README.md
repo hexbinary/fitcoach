@@ -30,6 +30,15 @@ Needs stable Rust. `make tools` installs the two extra cargo commands, and `make
 
 `crates/sources` (Garmin and Peloton) and `crates/core` (calculations) arrive with the steps that need them.
 
+What the program can do so far:
+
+```sh
+fitcoach status                  # where your data is, and how much
+fitcoach import-v2 <folder>      # bring in raw files kept by fitcoach-v2
+fitcoach verify                  # check that the original data is undamaged
+fitcoach backup --to <folder>    # write a complete, checked copy
+```
+
 Your data is in `~/Library/Application Support/fitcoach` on macOS and `~/.local/share/fitcoach` on Linux. `FITCOACH_HOME` chooses another folder. Development builds use `fitcoach-dev` instead, so they never touch real data.
 
 ## Docs

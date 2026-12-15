@@ -3,7 +3,7 @@
 use std::io::Write as _;
 use std::process::ExitCode;
 
-use fitcoach_store::FolderError;
+use fitcoach_store::{FolderError, RawError};
 use serde_json::json;
 
 const INTERNAL: u8 = 1;
@@ -48,6 +48,15 @@ impl From<FolderError> for AppError {
         match err {
             FolderError::Io { .. } => Self::internal(err.to_string()),
             _ => Self::invalid(err.to_string()),
+        }
+    }
+}
+
+impl From<RawError> for AppError {
+    fn from(err: RawError) -> Self {
+        match err {
+            RawError::BackupExists(_) | RawError::Newer { .. } => Self::invalid(err.to_string()),
+            _ => Self::internal(err.to_string()),
         }
     }
 }
