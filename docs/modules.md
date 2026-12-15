@@ -2,7 +2,7 @@
 
 Draft of 2026-12-14, for discussion. The parts list: what the coach could be made of, and what each part owns. Drawn from v1, v2 and v2's independent audit (2026-09-20).
 
-> **[plan.md](plan.md) leads.** It decides what gets built and when. Where the two differ, the plan wins. In particular, it merges the records in group C into nine concepts, drops plan verdicts (C5, E2), replaces experiments and most rulings with findings (C10, C12), and moves check-ins, push and a small phone page to the first phase.
+> **[plan.md](plan.md) leads.** It decides what gets built and when. Where the two differ, the plan wins. In particular, it merges the records in group C into nine concepts, drops plan verdicts (C5, E2), replaces experiments and most rulings with findings (C10, C12), and builds check-ins, push and a small phone page with the loop rather than last.
 
 ## Shape
 

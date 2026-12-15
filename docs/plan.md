@@ -14,7 +14,7 @@ Draft of 2026-12-14, for discussion. What makes this an effective coach, and the
   limits    week     session   work   what was done      what works for you
 ```
 
-A module earns its place by making one of these steps better. If it doesn't, it waits.
+A module earns its place by making one of these steps better, or by being needed whatever the loop turns out to look like. If it's neither, it waits.
 
 ## What the earlier versions taught
 
@@ -25,7 +25,7 @@ A module earns its place by making one of these steps better. If it doesn't, it 
 | Resting for a good reason was marked as a failure if it wasn't reported in time | Never grade the athlete. Record what happened |
 | When the athlete went quiet, so did the coach | The coach has to notice silence and reach out |
 | Coaching needed a laptop, a sync command and a weekly ritual. Skipping the ritual meant no plan | The daily loop must run by itself, on the phone |
-| v2 built 58 tables and 73 tools and never coached anyone | Complete one thin loop first, then thicken it |
+| v2 built 58 tables and 73 tools and never coached anyone | Build foundations in small pieces, and use each one soon after it's built |
 
 ## What the evidence supports
 
@@ -90,7 +90,20 @@ This is what a generic app or a fresh chat can't offer, so it's the long-term va
 
 Claude is used where judgement helps, a few conversations a week, which suits a subscription with limits. If Claude isn't available, the daily loop still runs.
 
+## Four kinds of knowledge
+
+| Kind | Example | Where it comes from |
+|---|---|---|
+| **General exercise science** | How an aerobic base is built | Claude, plus research it looks up |
+| **Coaching method** | How load progresses, how to return after a break, how to space strength and endurance | 20 to 30 principles written for this project. Each has its source, how strong the evidence is, and when it doesn't apply |
+| **About the athlete** | Limits, goals, equipment, what worked before | Their own records |
+| **Library** | Papers, articles and transcripts the athlete saved | The knowledge base |
+
+Knowledge is used mainly when planning a week and building a session. The daily messages carry out choices already made, so they can be plain code. The method keeps advice consistent between conversations and lets anyone check why the coach said something.
+
 ## Nine concepts, not dozens of tables
+
+A working draft. The trial decides the details of Plan, modes, Follow-up and Finding.
 
 | Concept | Holds |
 |---|---|
@@ -106,41 +119,72 @@ Claude is used where judgement helps, a few conversations a week, which suits a 
 
 ## Build order
 
-Each phase is a coach that can be used, and is used for two weeks before the next one starts.
+Two tracks run side by side, then meet. The build track makes what is needed however the coach ends up working. The learn track finds out what can't be decided on paper.
 
-### Phase 0 · Agree on paper
-The nine concepts in detail, the ten scenarios below written as tests, and two short experiments: how the phone reaches the app safely, and how workout samples are stored.
+### What can be built now
+The test: **would we need this whatever the loop looks like?** Everything on the left keeps the original data or can be rebuilt from it, so a wrong early choice is cheap to fix.
 
-### Phase 1 · The thin loop
-Garmin and Peloton sync: workouts from both, and wellness from Garmin. Athlete, goals and modes. A week with key sessions and a floor. A small phone page for today and check-ins. Morning, after-session and quiet-days messages. Claude connected, for planning the week and questions.
+| Build now | Wait for the method and the trial |
+|---|---|
+| Garmin and Peloton sync | Plan and week structure |
+| Raw storage | Modes and return ramps |
+| Activities, wellness days, workout samples | Readiness and progression rules |
+| Standard calculations | Message timing and wording |
+| Documents: storage and text extraction | Which facts are taken from each document |
+| Knowledge base: add, search, cite | Findings |
+| Read-only tools for Claude | Tools that change the plan |
 
-Peloton belongs here because its rides may not exist in Garmin. Without them the coach would miss real training, get the week wrong, and ask why the athlete has gone quiet. Two sources from the start also keep the session model from being shaped around one.
+### Build track
+Each step is small, tested, and used by an eval or the learn track before the next one grows.
+
+| Step | What | Checked by |
+|---|---|---|
+| **B1 · Storage and import** | Workspace, raw store, import of raw Garmin and Peloton files already downloaded | Importing twice changes nothing; every file accounted for |
+| **B2 · Live sync** | Both sources, backfill, sync health. Peloton is here from the start because its rides may not exist in Garmin | Data evals |
+| **B3 · Activities and calculations** | One record per activity, wellness days, samples, the athlete's dated thresholds (such as max HR, which zones and load depend on), time by sport, heart-rate zones, training load | Data evals, published worked examples |
+| **B4 · Documents and knowledge base** | Store, extract text, add, search, cite. The coaching method is its first content | Search evals |
+| **B5 · Read-only tools for Claude** | A small set over MCP and the CLI: recent training, recovery, one activity, trends, search | Coach evals |
+
+### Learn track
+
+| Step | What | Gives us |
+|---|---|---|
+| **L1 · Replay** | Compare real past plans, breaks and returns with the ideas in this plan | Which ideas survive contact with history |
+| **L2 · Coaching method** | Draft the principles, checking each against research | What Claude plans from |
+| **L3 · Trial** | Two weeks of the loop run by hand: a simple week, a morning message, effort and pain after each session | What is useful, ignored or annoying |
+
+The replay shows what happened under an earlier coach, not what would have happened under this one. The trial is short and has one athlete: it can show that the loop is pleasant to use, not that it improves fitness. Anything personal from this track stays out of this repository.
+
+### Where they meet · The loop
+With the tools working and the trial done, design and build Athlete, Goal, Plan, Session and modes; the phone page; check-ins; and the messages. Only what is costly to reverse is fixed up front. The rest starts as a default the athlete can change.
 
 **Done when:** it runs two weeks without a laptop ritual, and pausing and returning both work.
 
-### Phase 2 · Strength
-Exercise catalog, workout builder, set logging on the phone, progression, physio.
+### After the loop
+1. **Strength:** exercise catalog, workout builder, set logging on the phone, progression, physio. **The earlier coach can be retired here.**
+2. **Deeper analysis:** Peloton class checks and targets, effort-based next to heart-rate load, progress towards each goal.
+3. **Learning:** findings, and confirmed facts from documents.
+4. **Reach:** sending workouts to the watch and classes to Peloton, full dashboard, Claude's phone app as a surface, installer and guide for other people.
 
-**Done when:** strength is planned, logged and progressed without Claude doing arithmetic. **v1 can be retired here.**
+Reliability is built in from B1: immutable raw data, safe retries, honest gaps, backup, and tests that need no account.
 
-### Phase 3 · Deeper analysis
-Peloton class checks, targets and per-second analysis. Heart-rate load next to effort-based load. Fitness and recovery trends. Progress towards each goal.
+## Evals
 
-**Done when:** the block review can say, with evidence, whether training is working.
+Built alongside each step, not at the end.
 
-### Phase 4 · Learning and library
-Findings. Document upload with confirmation. Knowledge base and search.
+| Eval | Question | How |
+|---|---|---|
+| **Data** | Is it complete and correct? | Compare with the source's own totals; rebuild from raw and compare |
+| **Search** | Does it find the right source? | Real questions with known answers. Decides full-text search or embeddings |
+| **Coach** | Is the answer correct, grounded, honest about gaps and short? | A frozen snapshot of data plus a question, with the facts it must use and the mistakes it must not make |
 
-**Done when:** a new plan cites findings about the athlete, not just general advice.
+Code checks whatever it can: numbers, sources used, answer size. A model or a person judges the rest, and a safety failure is never averaged away.
 
-### Phase 5 · Reach
-Sending workouts to the watch and classes to Peloton. Full dashboard. Claude's phone app as a surface. Installer and guide for other people.
-
-Reliability is built in from phase 1: immutable raw data, safe retries, honest gaps, backup, and tests that need no account. Thin means fewer features, not weaker ones.
+There are two sets. The **public** one uses the synthetic athlete and runs for anyone. A **private** one uses the owner's data and real past questions, and stays outside this repository. Coach evals use Claude, so they run on demand and not in CI.
 
 ## Ten scenarios it must handle
 
-These are written first, as end-to-end tests on a synthetic athlete.
+These become coach evals as soon as the read-only tools exist, and end-to-end tests when the loop is built. Both use a synthetic athlete.
 
 1. **Normal week:** the plan is clear, and little is asked.
 2. **Bad night, feels fine:** the session goes ahead, perhaps shorter, with the reason.
@@ -178,5 +222,5 @@ These are written first, as end-to-end tests on a synthetic athlete.
 | Garmin's or Peloton's private API breaks | Check-ins keep the loop running without it; sync health is always visible |
 | Messages become nagging | A daily limit, quiet hours, and backing off when ignored |
 | Return ramps and limits are guesses | Each rule lists its source and how strong it is; the athlete can change it |
-| The phone can't reach a home computer safely | Settled in phase 0, before anything depends on it |
-| Scope grows again | No module is built before the loop needs it |
+| The phone can't reach a home computer safely | Tested with a small experiment before the loop is designed |
+| Scope grows again | Only what any coach would need is built early, and each piece is used before it grows |

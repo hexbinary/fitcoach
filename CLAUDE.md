@@ -24,8 +24,9 @@ It will be public. This covers code, tests, docs, examples and commit messages.
 
 ## What we are building
 - **A loop, not a data platform:** aim, plan, today, do, how did it go, adapt.
-  Nothing is built before a step of the loop needs it. v2 built the platform
-  first and never coached anyone.
+  Build early only what is needed however the loop ends up working (the table
+  in `docs/plan.md`), in small pieces that an eval or the trial uses soon
+  after. v2 built a whole platform first and never coached anyone.
 - **Code computes, Claude judges.** Anything with one right answer is a tested
   function. The app never calls a model: Claude connects from outside, and the
   daily loop runs without it.
@@ -48,6 +49,8 @@ It will be public. This covers code, tests, docs, examples and commit messages.
 - Write the scenario or test first. The ten scenarios in `docs/plan.md` are
   the end-to-end tests.
 - Tests never reach Garmin, Peloton or a push service.
+- Each build step comes with its eval. Public evals use the synthetic athlete;
+  evals on real data stay in the private repository.
 - **Live accounts:** read-only checks need the owner's go-ahead. Never loop a
   login: repeated attempts get a Garmin account blocked. Anything that writes
   to Garmin or Peloton needs explicit approval each time.
