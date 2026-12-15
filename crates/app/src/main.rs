@@ -6,6 +6,7 @@
 mod fail;
 mod import;
 mod paths;
+mod rebuild;
 mod sync;
 
 use std::io::Write as _;
@@ -65,6 +66,9 @@ enum Command {
         #[arg(long)]
         progress: bool,
     },
+    /// Make the list of activities and days again from the original data. A
+    /// sync already does this at its end.
+    Rebuild,
     /// Check that the original data is complete and undamaged.
     Verify,
     /// Write a complete, checked copy of the original data.
@@ -142,13 +146,18 @@ fn run(command: Command) -> Result<Outcome, AppError> {
             };
             Ok((value, code))
         }
+        Command::Rebuild => {
+            let (value, good) = rebuild::rebuild(&folder, &existing(&folder)?)?;
+            Ok((value, exit(good)))
+        }
         Command::Verify => Ok(checked(&existing(&folder)?.verify()?, None)),
         Command::Backup { to } => backup(&folder, to),
     }
 }
 
 fn status(folder: &DataFolder) -> Result<Outcome, AppError> {
-    let raw = match RawStore::open_existing(folder)? {
+    let store = RawStore::open_existing(folder)?;
+    let raw = match &store {
         None => Value::Null,
         Some(raw) => {
             let counts = raw.counts()?;
@@ -169,6 +178,7 @@ fn status(folder: &DataFolder) -> Result<Outcome, AppError> {
             "data_folder": folder.path().display().to_string(),
             "data_folder_exists": folder.exists(),
             "raw": raw,
+            "records": rebuild::last(folder, store.as_ref())?,
             "last_sync": sync::last(folder),
         }),
         0,

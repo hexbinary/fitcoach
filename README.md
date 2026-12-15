@@ -26,14 +26,16 @@ Needs stable Rust. `make tools` installs the two extra cargo commands, and `make
 | Crate | Role |
 |---|---|
 | `crates/store` | Where a person's data is kept |
+| `crates/sources` | Brings in data from Garmin and Peloton |
+| `crates/core` | What is worked out from that data |
 | `crates/app` | The `fitcoach` program |
-
-`crates/sources` (Garmin and Peloton) and `crates/core` (calculations) arrive with the steps that need them.
 
 What the program can do so far:
 
 ```sh
 fitcoach status                  # where your data is, and how much
+fitcoach sync                    # bring in what is new from Garmin and Peloton
+fitcoach rebuild                 # make the activities and days again from the original data
 fitcoach import-v2 <folder>      # bring in raw files kept by fitcoach-v2
 fitcoach verify                  # check that the original data is undamaged
 fitcoach backup --to <folder>    # write a complete, checked copy

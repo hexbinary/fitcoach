@@ -60,13 +60,15 @@ It will be public. This covers code, tests, docs, examples and commit messages.
 
 ## Layout
 One program, `fitcoach`, from a workspace of small crates:
-- `crates/store`: the data folder, raw files, database. Knows nothing about
-  Garmin, Peloton or Claude.
+- `crates/store`: the data folder, `raw.db` with the original data and
+  `fitcoach.db` with the records. Knows nothing about what Garmin's and
+  Peloton's data means, or about Claude.
+- `crates/core`: what is worked out from the data, such as merging recordings
+  (ADR-0003). It does no I/O: no files, database, network or clock. Raise
+  `RULES` when the same raw data would give other records.
 - `crates/app`: the program. Connects the others; no calculations in it.
 - `crates/sources`: live sync from Garmin and Peloton into the raw store
   (ADR-0002). Only reads, and cannot log in.
-- Planned: `crates/core` with the calculations. It does no I/O: no files,
-  database, network or clock.
 
 Debug builds default to the `fitcoach-dev` data folder. Never point
 `FITCOACH_HOME` at the real one from a development build without asking.

@@ -141,7 +141,8 @@ Each step is small, tested, and used by an eval or the learn track before the ne
 |---|---|---|
 | **B1 · Storage and import** | Workspace, raw store, import of raw Garmin and Peloton files already downloaded | Importing twice changes nothing; every file accounted for |
 | **B2 · Live sync** | Both sources, backfill, sync health. Peloton is here from the start because its rides may not exist in Garmin | Data evals |
-| **B3 · Activities and calculations** | One record per activity, wellness days, samples, the athlete's dated thresholds (such as max HR, which zones and load depend on), time by sport, heart-rate zones, training load | Data evals, published worked examples |
+| **B3a · Clean records** | What happened: one record per activity whatever recorded it, days, weigh-ins, doubtful values flagged ([ADR-0003](adr/0003-clean-records.md)) | Data evals; two rebuilds give the same |
+| **B3b · Analytics** | What it adds up to: the athlete's dated thresholds (such as max HR, which zones and load depend on), samples, heart-rate zones, training load, time by sport | Data evals, published worked examples |
 | **B4 · Documents and knowledge base** | Store, extract text, add, search, cite. The coaching method is its first content | Search evals |
 | **B5 · Read-only tools for Claude** | A small set over MCP and the CLI: recent training, recovery, one activity, trends, search | Coach evals |
 

@@ -368,6 +368,39 @@ impl RawStore {
         }))
     }
 
+    /// The most recently fetched content of every item of one kind, by item.
+    ///
+    /// # Errors
+    ///
+    /// [`RawError::Damaged`] if a content does not match its checksum.
+    pub fn latest_all(
+        &self,
+        source: Source,
+        kind: &str,
+    ) -> Result<Vec<(String, Content)>, RawError> {
+        let mut query = self.db.prepare_cached(
+            "select f.item, p.hash, p.format, p.size, p.body
+             from (
+                 select item, max(fetched_at) as at from fetch
+                 where source = ?1 and kind = ?2 group by item
+             ) last
+             join fetch f on f.source = ?1 and f.kind = ?2
+                 and f.item = last.item and f.fetched_at = last.at
+             join payload p using (hash)
+             order by f.item",
+        )?;
+        let mut rows = query.query([source.name(), kind])?;
+        let mut found = Vec::new();
+        while let Some(row) = rows.next()? {
+            let item: String = row.get(0)?;
+            let content = Stored::from_row(row, 1)?
+                .open()
+                .ok_or_else(|| RawError::Damaged(format!("{} {kind} {item}", source.name())))?;
+            found.push((item, content));
+        }
+        Ok(found)
+    }
+
     /// The items of one kind, in order.
     ///
     /// # Errors
@@ -677,7 +710,7 @@ fn stamp(at: Timestamp) -> Option<String> {
 
 /// Makes an empty file only the user can read, unless it exists. `SQLite`
 /// gives its own side files the same permissions.
-fn private_file(path: &Path) -> std::io::Result<()> {
+pub(crate) fn private_file(path: &Path) -> std::io::Result<()> {
     let mut options = std::fs::OpenOptions::new();
     options.append(true).create(true);
     #[cfg(unix)]

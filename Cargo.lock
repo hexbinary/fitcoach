@@ -297,6 +297,7 @@ name = "fitcoach"
 version = "0.0.0"
 dependencies = [
  "clap",
+ "fitcoach-core",
  "fitcoach-sources",
  "fitcoach-store",
  "jiff",
@@ -304,6 +305,14 @@ dependencies = [
  "tempfile",
  "tokio",
  "zstd",
+]
+
+[[package]]
+name = "fitcoach-core"
+version = "0.0.0"
+dependencies = [
+ "jiff",
+ "serde_json",
 ]
 
 [[package]]
@@ -325,6 +334,7 @@ dependencies = [
 name = "fitcoach-store"
 version = "0.0.0"
 dependencies = [
+ "fitcoach-core",
  "jiff",
  "rusqlite",
  "serde_json",

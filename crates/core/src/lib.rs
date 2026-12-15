@@ -1,0 +1,32 @@
+//! What fitcoach works out from the original data.
+//!
+//! Pure functions: the same input always gives the same answer. This crate
+//! does not read files, the network or the clock. [`clean`] turns what
+//! Garmin and Peloton said into one list of what happened (ADR-0003).
+
+mod days;
+mod garmin;
+mod json;
+mod merge;
+mod peloton;
+mod records;
+mod sport;
+
+pub use records::{Activity, Day, Issue, Raw, RawItem, Recording, Records, Sleep, WeighIn};
+pub use sport::Sport;
+
+/// Raised whenever the same original data would give other records.
+pub const RULES: i64 = 1;
+
+/// Turns original data into clean records, in a fixed order.
+#[must_use]
+pub fn clean(raw: &Raw) -> Records {
+    let mut records = Records::default();
+    let mut sessions = garmin::sessions(raw, &mut records);
+    sessions.extend(peloton::sessions(raw, &mut records));
+    merge::merge(sessions, &mut records);
+    days::days(raw, &mut records);
+    days::weigh_ins(raw, &mut records);
+    records.sort();
+    records
+}

@@ -207,3 +207,59 @@ fn a_sync_without_a_login_says_who_has_to_do_what() {
     assert_eq!(status["last_sync"]["garmin"]["outcome"], "login_required");
     assert_eq!(sync(&["sync", "strava"]).status.code(), Some(2));
 }
+
+/// Invented original data, put in by way of the v2 import.
+#[test]
+fn records_are_rebuilt_and_say_when_they_are_out_of_date() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().join("data");
+    assert_eq!(fitcoach(&home, &["rebuild"]).status.code(), Some(2));
+    let landing = tmp.path().join("landing");
+    let import = |path: &str, value: &serde_json::Value| {
+        let path = landing.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let bytes = value.to_string().into_bytes();
+        std::fs::write(path, zstd::bulk::compress(&bytes, 3).unwrap()).unwrap();
+        let out = fitcoach(&home, &["import-v2", landing.to_str().unwrap()]);
+        assert!(out.status.success());
+    };
+    let run = |minutes: u32| {
+        serde_json::json!({
+            "activityTypeDTO": { "typeKey": "running" },
+            "summaryDTO": {
+                "startTimeGMT": "2030-01-02T18:00:00.0",
+                "startTimeLocal": "2030-01-02T11:00:00.0",
+                "duration": minutes * 60,
+            }
+        })
+    };
+    import(
+        "garmin/activity/1/2030-01-02T20-00-00.000Z.json.zst",
+        &run(30),
+    );
+    let status = || json(&fitcoach(&home, &["status"]).stdout)["records"].clone();
+    assert_eq!(status(), serde_json::Value::Null);
+
+    let built = fitcoach(&home, &["rebuild"]);
+    assert!(built.status.success());
+    let built = json(&built.stdout);
+    assert_eq!(built["by_sport"], serde_json::json!({ "run": 1 }));
+    assert_eq!(status()["up_to_date"], true);
+
+    // A correction at the source replaces it, and one bad answer is named.
+    import(
+        "garmin/activity/1/2030-01-03T20-00-00.000Z.json.zst",
+        &run(40),
+    );
+    import(
+        "garmin/activity/2/2030-01-03T20-00-00.000Z.json.zst",
+        &serde_json::Value::Null,
+    );
+    assert_eq!(status()["up_to_date"], false);
+    let built = fitcoach(&home, &["rebuild"]);
+    assert_eq!(built.status.code(), Some(3));
+    let built = json(&built.stdout);
+    assert_eq!(built["activities"], 1);
+    assert_eq!(built["unreadable_items"][0]["what"], "garmin:2");
+    assert_eq!(status()["up_to_date"], true);
+}

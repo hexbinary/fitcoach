@@ -10,6 +10,7 @@ use jiff::{Timestamp, ZonedDateTime};
 use serde_json::{Value, json};
 
 use crate::fail::AppError;
+use crate::rebuild;
 
 /// What the person asked for.
 pub(crate) struct Asked {
@@ -28,8 +29,8 @@ pub(crate) enum Went {
     NeedsLogin,
 }
 
-/// Syncs the sources asked for, one after the other. Trouble with one does
-/// not stop the next.
+/// Syncs the sources asked for, one after the other, then rebuilds the
+/// records. Trouble with one does not stop the next.
 pub(crate) fn sync(folder: &DataFolder, asked: &Asked) -> Result<(Value, Went), AppError> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -45,6 +46,16 @@ pub(crate) fn sync(folder: &DataFolder, asked: &Asked) -> Result<(Value, Went), 
         let (value, went) = runtime.block_on(one(folder, source, asked))?;
         results.insert(source.name().to_owned(), value);
         worst = worst.max(went);
+    }
+    // What did arrive is worth having, however the sync ended. A failure here
+    // must not hide how it did.
+    let rebuilt = RawStore::open(folder)
+        .map_err(AppError::from)
+        .and_then(|raw| rebuild::rebuild(folder, &raw));
+    let (records, good) = rebuilt.unwrap_or_else(|err| (err.object(), false));
+    results.insert("records".to_owned(), records);
+    if !good {
+        worst = worst.max(Went::WithProblems);
     }
     Ok((results.into(), worst))
 }

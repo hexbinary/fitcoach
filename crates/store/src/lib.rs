@@ -2,14 +2,16 @@
 //!
 //! Everything personal lives in one [`DataFolder`], outside any git
 //! repository. [`RawStore`] keeps the original Garmin and Peloton data in
-//! it. This crate knows how to save and find things; how to talk to Garmin
+//! it, and [`RecordStore`] what is worked out from it. This crate knows how to save and find things; how to talk to Garmin
 //! or Peloton, and what the data means, is not its business.
 
 mod folder;
 mod raw;
+mod records;
 
 pub use folder::{DataFolder, FolderError};
 pub use raw::{
     Batch, Content, Counts, Fetch, Fetched, Problem, RawError, RawStore, Recorded, Source,
     SourceCounts, Verified,
 };
+pub use records::{Built, Rebuild, RecordError, RecordStore};

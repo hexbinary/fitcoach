@@ -3,8 +3,8 @@
 use std::io::Write as _;
 use std::process::ExitCode;
 
-use fitcoach_store::{FolderError, RawError};
-use serde_json::json;
+use fitcoach_store::{FolderError, RawError, RecordError};
+use serde_json::{Value, json};
 
 const INTERNAL: u8 = 1;
 const INVALID_INPUT: u8 = 2;
@@ -34,9 +34,14 @@ impl AppError {
         }
     }
 
+    /// What is printed, for a result that goes on despite it.
+    pub(crate) fn object(&self) -> Value {
+        json!({ "error": self.kind, "message": self.message })
+    }
+
     /// Prints the JSON object on stderr and returns the exit code.
     pub(crate) fn report(self) -> ExitCode {
-        let object = json!({ "error": self.kind, "message": self.message });
+        let object = self.object();
         // Nothing useful is left to do if stderr is closed.
         let _ = writeln!(std::io::stderr().lock(), "{object}");
         ExitCode::from(self.exit)
@@ -56,6 +61,15 @@ impl From<RawError> for AppError {
     fn from(err: RawError) -> Self {
         match err {
             RawError::BackupExists(_) | RawError::Newer { .. } => Self::invalid(err.to_string()),
+            _ => Self::internal(err.to_string()),
+        }
+    }
+}
+
+impl From<RecordError> for AppError {
+    fn from(err: RecordError) -> Self {
+        match err {
+            RecordError::Newer { .. } => Self::invalid(err.to_string()),
             _ => Self::internal(err.to_string()),
         }
     }
