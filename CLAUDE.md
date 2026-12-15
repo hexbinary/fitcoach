@@ -1,9 +1,9 @@
 # fitcoach: project instructions
 
 A personal endurance and strength coach that each person runs for
-themselves, open source, in Rust. Planning stage: no code yet. Read
-`docs/plan.md` before proposing or building anything: it decides what gets
-built and when. `docs/modules.md` is the parts list.
+themselves, open source, in Rust. Early stage. Read `docs/plan.md` before
+proposing or building anything: it decides what gets built and when.
+`docs/modules.md` is the parts list.
 
 Siblings: `../spinstack` (Peloton) and `../connectstack` (Garmin). Follow
 their conventions (toolchain, lints, tests, CI, dependency policy, agent-first
@@ -58,11 +58,23 @@ It will be public. This covers code, tests, docs, examples and commit messages.
   (`docs/strava-terms.md`).
 - No Peloton or Garmin client ids, tokens or app identifiers in the repo.
 
+## Layout
+One program, `fitcoach`, from a workspace of small crates:
+- `crates/store`: the data folder, raw files, database. Knows nothing about
+  Garmin, Peloton or Claude.
+- `crates/app`: the program. Connects the others; no calculations in it.
+- Planned: `crates/sources` with live sync, and `crates/core` with the
+  calculations. `core` does no I/O: no files, database, network or clock.
+
+Debug builds default to the `fitcoach-dev` data folder. Never point
+`FITCOACH_HOME` at the real one from a development build without asking.
+
 ## Working here
 - Decisions go in `docs/adr/` as numbered ADRs, starting with the first one
   made; never edit an accepted one. When a decision changes the plan, update
   `docs/plan.md` in the same commit.
 - Commit by hand with clear messages; no autocommit. Push only when asked.
-- Once there is code, `make check` (fmt, clippy with `-D warnings`, nextest
-  and doctests, `cargo doc`, `cargo deny`) must pass before a commit.
+- `make check` (fmt, clippy with `-D warnings`, nextest and doctests,
+  `cargo doc`, `cargo deny`) must pass before a commit.
+- A new dependency gets a row in `docs/practices.md` with the reason.
 - Docs are short and in plain language.

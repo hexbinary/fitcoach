@@ -1,0 +1,73 @@
+//! Failures: one JSON object on stderr and a fixed exit code.
+
+use std::io::Write as _;
+use std::process::ExitCode;
+
+use fitcoach_store::FolderError;
+use serde_json::json;
+
+const INTERNAL: u8 = 1;
+const INVALID_INPUT: u8 = 2;
+
+/// What a failed command reports.
+#[derive(Debug)]
+pub(crate) struct AppError {
+    exit: u8,
+    kind: &'static str,
+    message: String,
+}
+
+impl AppError {
+    pub(crate) fn internal(message: impl Into<String>) -> Self {
+        Self {
+            exit: INTERNAL,
+            kind: "internal",
+            message: message.into(),
+        }
+    }
+
+    pub(crate) fn invalid(message: impl Into<String>) -> Self {
+        Self {
+            exit: INVALID_INPUT,
+            kind: "invalid_input",
+            message: message.into(),
+        }
+    }
+
+    /// Prints the JSON object on stderr and returns the exit code.
+    pub(crate) fn report(self) -> ExitCode {
+        let object = json!({ "error": self.kind, "message": self.message });
+        // Nothing useful is left to do if stderr is closed.
+        let _ = writeln!(std::io::stderr().lock(), "{object}");
+        ExitCode::from(self.exit)
+    }
+}
+
+impl From<FolderError> for AppError {
+    fn from(err: FolderError) -> Self {
+        match err {
+            FolderError::Io { .. } => Self::internal(err.to_string()),
+            _ => Self::invalid(err.to_string()),
+        }
+    }
+}
+
+/// Help and version print normally; anything else clap refuses is an
+/// `invalid_input` error.
+pub(crate) fn from_clap(err: &clap::Error) -> ExitCode {
+    use clap::error::ErrorKind;
+    match err.kind() {
+        ErrorKind::DisplayHelp | ErrorKind::DisplayVersion => {
+            let _ = write!(std::io::stdout().lock(), "{err}");
+            ExitCode::SUCCESS
+        }
+        ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand | ErrorKind::MissingSubcommand => {
+            AppError::invalid("a command is needed: see `fitcoach --help`").report()
+        }
+        _ => {
+            let text = err.to_string();
+            let first = text.lines().next().unwrap_or("invalid command line");
+            AppError::invalid(first.trim_start_matches("error: ")).report()
+        }
+    }
+}

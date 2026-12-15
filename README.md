@@ -2,7 +2,7 @@
 
 A personal endurance and strength coach you run for yourself, written in Rust. It keeps your training data on your own machine, runs the daily loop in plain code, and works with your own Claude for the conversations.
 
-Status: planning. No code yet.
+Status: early. The workspace exists; the coach doesn't yet.
 
 ## Sources
 - **Garmin** through [connectstack](https://github.com/hexbinary/connectstack)
@@ -20,13 +20,29 @@ After cloning, turn on the check that blocks data files from being committed:
 git config core.hooksPath .githooks
 ```
 
+## Working on it
+Needs stable Rust. `make tools` installs the two extra cargo commands, and `make check` runs everything CI does.
+
+| Crate | Role |
+|---|---|
+| `crates/store` | Where a person's data is kept |
+| `crates/app` | The `fitcoach` program |
+
+`crates/sources` (Garmin and Peloton) and `crates/core` (calculations) arrive with the steps that need them.
+
+Your data is in `~/Library/Application Support/fitcoach` on macOS and `~/.local/share/fitcoach` on Linux. `FITCOACH_HOME` chooses another folder. Development builds use `fitcoach-dev` instead, so they never touch real data.
+
 ## Docs
 | Doc | What it holds |
 |---|---|
 | [docs/plan.md](docs/plan.md) | **Start here.** What makes it an effective coach, the design decisions, the build order and how we'll know it works |
+| [docs/practices.md](docs/practices.md) | How the code is set up, and why each dependency is here |
 | [docs/modules.md](docs/modules.md) | Parts list: the modules, how they are tested, and what is still to decide |
 | [docs/prior-work.md](docs/prior-work.md) | The two earlier versions, and what they taught |
 | [docs/training-load.md](docs/training-load.md) | Training load from heart rate: formula research and proposed spec |
 | [docs/strava-removal.md](docs/strava-removal.md) | Working without Strava: where activities come from and what replaces it |
 | [docs/strava-terms.md](docs/strava-terms.md) | What the Strava API terms (June 2026) allow |
 | [docs/storage-v2.md](docs/storage-v2.md) | How v2 stored data, and what to keep, change or drop |
+
+## License
+MIT or Apache-2.0, at your option.

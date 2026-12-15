@@ -1,0 +1,18 @@
+[package]
+name = "fitcoach-store"
+description = "Where fitcoach keeps a person's data: the data folder, raw files and database"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
