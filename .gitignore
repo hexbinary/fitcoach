@@ -1,0 +1,26 @@
+/target/
+
+# Personal data belongs in the data folder, outside this repository.
+# These are a backstop; .githooks/pre-commit also blocks forced adds.
+/data/
+/backups/
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.db
+*.db-*
+*.duckdb
+*.parquet
+*.fit
+*.FIT
+*.gpx
+*.tcx
+*.zst
+*.pdf
+*.doc
+*.docx
+.env
+.env.*
+identity.json
+.claude/settings.local.json
+.DS_Store

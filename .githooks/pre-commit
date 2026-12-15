@@ -1,0 +1,11 @@
+#!/bin/sh
+# Blocks personal data files, even when added with `git add -f`.
+# Scrubbed or synthetic files in a tests/fixtures/ directory are allowed.
+bad=$(git diff --cached --name-only --diff-filter=ACMR |
+  grep -Ev '(^|/)tests/fixtures/' |
+  grep -Ei '(^(data|backups)/|\.(sqlite3?|db|duckdb)(-[a-z]+)?$|\.(parquet|fit|gpx|tcx|zst|pdf|docx?)$|(^|/)\.env(\.|$)|(^|/)identity\.json$)')
+if [ -n "$bad" ]; then
+  echo "Commit blocked: these look like personal data, which belongs in the data folder:" >&2
+  echo "$bad" | sed 's/^/  /' >&2
+  exit 1
+fi

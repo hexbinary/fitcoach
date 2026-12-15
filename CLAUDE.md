@@ -1,0 +1,65 @@
+# fitcoach: project instructions
+
+A personal endurance and strength coach that each person runs for
+themselves, open source, in Rust. Planning stage: no code yet. Read
+`docs/plan.md` before proposing or building anything: it decides what gets
+built and when. `docs/modules.md` is the parts list.
+
+Siblings: `../spinstack` (Peloton) and `../connectstack` (Garmin). Follow
+their conventions (toolchain, lints, tests, CI, dependency policy, agent-first
+CLI) unless an ADR here says otherwise.
+
+## Personal data never enters this repository
+It will be public. This covers code, tests, docs, examples and commit messages.
+- No real training numbers, dates of real workouts, health details, names,
+  account ids or locations. Use the synthetic athlete or invented values.
+- Write up findings from real data in general terms. The numbers go in the
+  owner's private repository, `../fitcoach-private`, if it exists here.
+- The app's live data goes in its data folder, never inside a git repository.
+- Fixtures are synthetic, in `tests/fixtures/`. Never commit a captured
+  response from a real account.
+- The pre-commit hook checks file types, not text: read the diff for personal
+  details before every commit. Never bypass the hook. If `git config
+  core.hooksPath` is not `.githooks`, set it.
+
+## What we are building
+- **A loop, not a data platform:** aim, plan, today, do, how did it go, adapt.
+  Nothing is built before a step of the loop needs it. v2 built the platform
+  first and never coached anyone.
+- **Code computes, Claude judges.** Anything with one right answer is a tested
+  function. The app never calls a model: Claude connects from outside, and the
+  daily loop runs without it.
+- **Claude never reads or edits data files.** It gets small typed answers and
+  sends validated commands. Answer size is designed and tested.
+- **Missing is "unknown", never "fine".** Stale or partial data says so.
+- **Never grade the athlete.** Record what happened. No verdicts, streaks or
+  debt, and nothing is owed while training is paused.
+- **Limits have an owner:** a clinician's instruction is a hard limit, general
+  guidance is a default with its source, a theory is labelled as one. The app
+  does not diagnose.
+- **v1 and v2 are evidence, not a spec.** Don't port something because it
+  existed; say which step of the loop it serves.
+
+## Engineering rules
+- Raw source data is immutable. Everything derived can be rebuilt from it, and
+  a correction reaches everything built on it.
+- Writes are validated, atomic, safe to retry and audited.
+- Time comes from an injected clock, never read directly in logic.
+- Write the scenario or test first. The ten scenarios in `docs/plan.md` are
+  the end-to-end tests.
+- Tests never reach Garmin, Peloton or a push service.
+- **Live accounts:** read-only checks need the owner's go-ahead. Never loop a
+  login: repeated attempts get a Garmin account blocked. Anything that writes
+  to Garmin or Peloton needs explicit approval each time.
+- No Strava data or connector, and never calibrate against Strava's numbers
+  (`docs/strava-terms.md`).
+- No Peloton or Garmin client ids, tokens or app identifiers in the repo.
+
+## Working here
+- Decisions go in `docs/adr/` as numbered ADRs, starting with the first one
+  made; never edit an accepted one. When a decision changes the plan, update
+  `docs/plan.md` in the same commit.
+- Commit by hand with clear messages; no autocommit. Push only when asked.
+- Once there is code, `make check` (fmt, clippy with `-D warnings`, nextest
+  and doctests, `cargo doc`, `cargo deny`) must pass before a commit.
+- Docs are short and in plain language.
