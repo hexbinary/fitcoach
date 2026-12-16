@@ -6,12 +6,14 @@
 //! or Peloton, and what the data means, is not its business.
 
 mod folder;
+mod lists;
 mod raw;
 mod records;
 
 pub use folder::{DataFolder, FolderError};
+pub use lists::{ActivityRow, DayRow, Listed, Range};
 pub use raw::{
     Batch, Content, Counts, Fetch, Fetched, Problem, RawError, RawStore, Recorded, Source,
     SourceCounts, Verified,
 };
-pub use records::{Built, Rebuild, RecordError, RecordStore};
+pub use records::{Built, Rebuild, RecordError, RecordReader, RecordStore};

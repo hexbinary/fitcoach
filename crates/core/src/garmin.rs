@@ -43,10 +43,11 @@ fn session(id: String, value: &Value) -> Result<Session, &'static str> {
         // A position means outdoors. Without one it can be either.
         summary["startLatitude"].is_number().then_some(false)
     };
+    let sport = Sport::from_source(&source_sport);
     Ok(Session {
         id,
         source: "garmin",
-        sport: Sport::from_source(&source_sport),
+        sport,
         source_sport,
         indoor,
         title: text(&value["activityName"]),
@@ -58,8 +59,11 @@ fn session(id: String, value: &Value) -> Result<Session, &'static str> {
         duration_s,
         moving_s: positive(&summary["movingDuration"]),
         distance_m: positive(&summary["distance"]),
-        // Zero metres climbed is a real answer: a flat run.
-        climb_m: summary["elevationGain"].as_f64(),
+        // Zero metres climbed is a real answer: a flat run. At a resort the
+        // lifts did most of it, and how much is not known.
+        climb_m: summary["elevationGain"]
+            .as_f64()
+            .filter(|_| sport != Sport::Ski),
         avg_hr: positive(&summary["averageHR"]),
         max_hr: positive(&summary["maxHR"]),
         avg_power_w: positive(&summary["averagePower"]),

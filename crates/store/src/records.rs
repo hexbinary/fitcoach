@@ -159,12 +159,37 @@ impl RecordStore {
         Ok(Self { db })
     }
 
-    /// The last rebuild; `None` if there was none. Changes nothing.
+    /// Starts a rebuild. Another one has to wait until this one ends, so
+    /// read the original data after this, not before.
+    ///
+    /// # Errors
+    ///
+    /// If the database refuses.
+    pub fn rebuild(&mut self) -> Result<Rebuild<'_>, RecordError> {
+        Ok(Rebuild {
+            tx: self
+                .db
+                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?,
+        })
+    }
+}
+
+/// The records as one rebuild left them, for reading only. A rebuild that
+/// ends in the meantime is not seen, so all answers fit together.
+#[derive(Debug)]
+pub struct RecordReader {
+    pub(crate) db: Connection,
+    built: Built,
+}
+
+impl RecordReader {
+    /// Opens the records; `None` if there was no rebuild yet. Changes
+    /// nothing.
     ///
     /// # Errors
     ///
     /// If the file cannot be read, or is from a newer fitcoach.
-    pub fn last_built(folder: &DataFolder) -> Result<Option<Built>, RecordError> {
+    pub fn open(folder: &DataFolder) -> Result<Option<Self>, RecordError> {
         let path = folder.path().join(FILE);
         if !path.exists() {
             return Ok(None);
@@ -172,6 +197,8 @@ impl RecordStore {
         let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
         let db = Connection::open_with_flags(path, flags)?;
         db.busy_timeout(std::time::Duration::from_secs(10))?;
+        // Never ended: closing the file does.
+        db.execute_batch("begin")?;
         // The file exists before its first rebuild is kept.
         if known(&db)? == 0 {
             return Ok(None);
@@ -196,21 +223,13 @@ impl RecordStore {
                 },
             )
             .optional()?;
-        Ok(built)
+        Ok(built.map(|built| Self { db, built }))
     }
 
-    /// Starts a rebuild. Another one has to wait until this one ends, so
-    /// read the original data after this, not before.
-    ///
-    /// # Errors
-    ///
-    /// If the database refuses.
-    pub fn rebuild(&mut self) -> Result<Rebuild<'_>, RecordError> {
-        Ok(Rebuild {
-            tx: self
-                .db
-                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?,
-        })
+    /// The rebuild that made them.
+    #[must_use]
+    pub const fn built(&self) -> &Built {
+        &self.built
     }
 }
 
@@ -386,6 +405,11 @@ mod tests {
         (tmp, folder)
     }
 
+    fn last_built(folder: &DataFolder) -> Option<Built> {
+        let reader = RecordReader::open(folder).unwrap()?;
+        Some(reader.built().clone())
+    }
+
     fn at() -> Timestamp {
         "2030-01-02T03:04:05Z".parse().unwrap()
     }
@@ -422,10 +446,10 @@ mod tests {
     #[test]
     fn nothing_is_made_by_looking() {
         let (_tmp, folder) = folder();
-        assert_eq!(RecordStore::last_built(&folder).unwrap(), None);
+        assert_eq!(last_built(&folder), None);
         assert!(!folder.exists());
         RecordStore::open(&folder).unwrap();
-        assert_eq!(RecordStore::last_built(&folder).unwrap(), None);
+        assert_eq!(last_built(&folder), None);
     }
 
     #[test]
@@ -434,7 +458,7 @@ mod tests {
         let mut store = RecordStore::open(&folder).unwrap();
         build(&mut store, &one_day()).unwrap();
         build(&mut store, &one_day()).unwrap();
-        let built = RecordStore::last_built(&folder).unwrap().unwrap();
+        let built = last_built(&folder).unwrap();
         assert_eq!((built.days, built.raw_fetches), (1, 7));
         assert_eq!(built.at, "2030-01-02T03:04:05Z");
     }
@@ -444,7 +468,7 @@ mod tests {
         let (_tmp, folder) = folder();
         let mut store = RecordStore::open(&folder).unwrap();
         build(&mut store, &one_day()).unwrap();
-        let before = RecordStore::last_built(&folder).unwrap();
+        let before = last_built(&folder);
 
         let mut lost = Records::default();
         lost.recordings
@@ -454,7 +478,7 @@ mod tests {
         twice.recordings.push(recording("garmin:1", None));
         twice.recordings.push(recording("garmin:1", None));
         assert!(build(&mut store, &twice).is_err());
-        assert_eq!(RecordStore::last_built(&folder).unwrap(), before);
+        assert_eq!(last_built(&folder), before);
     }
 
     #[test]
@@ -484,6 +508,6 @@ mod tests {
             RecordStore::open(&folder),
             Err(RecordError::Newer { found: 99 })
         ));
-        assert!(RecordStore::last_built(&folder).is_err());
+        assert!(RecordReader::open(&folder).is_err());
     }
 }

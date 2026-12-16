@@ -16,7 +16,7 @@ pub use records::{Activity, Day, Issue, Raw, RawItem, Recording, Records, Sleep,
 pub use sport::Sport;
 
 /// Raised whenever the same original data would give other records.
-pub const RULES: i64 = 1;
+pub const RULES: i64 = 2;
 
 /// Turns original data into clean records, in a fixed order.
 #[must_use]

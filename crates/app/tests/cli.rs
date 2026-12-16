@@ -263,3 +263,148 @@ fn records_are_rebuilt_and_say_when_they_are_out_of_date() {
     assert_eq!(built["unreadable_items"][0]["what"], "garmin:2");
     assert_eq!(status()["up_to_date"], true);
 }
+
+/// Thirty days of invented data: a run each day, a ride on the first that
+/// both sources have, and a night and a weigh-in on the last.
+fn athlete(home: &Path, landing: &Path) {
+    let put = |kind: &str, item: &str, value: &serde_json::Value| {
+        let dir = landing.join(kind).join(item);
+        std::fs::create_dir_all(&dir).unwrap();
+        let bytes = zstd::bulk::compress(value.to_string().as_bytes(), 3).unwrap();
+        std::fs::write(dir.join("2030-03-01T00-00-00.000Z.json.zst"), bytes).unwrap();
+    };
+    let session = |sport: &str, day: u32, utc_hour: u32, minutes: u32| {
+        serde_json::json!({
+            "activityName": "An ordinary title",
+            "activityTypeDTO": { "typeKey": sport },
+            "summaryDTO": {
+                "startTimeGMT": format!("2030-01-{day:02}T{utc_hour:02}:00:00.0"),
+                "startTimeLocal": format!("2030-01-{day:02}T{:02}:00:00.0", utc_hour - 7),
+                "duration": minutes * 60, "distance": 10_049.0, "elevationGain": 123.4,
+                "averageHR": 133.0, "maxHR": 155.0,
+            }
+        })
+    };
+    for day in 1..=30 {
+        let date = format!("2030-01-{day:02}");
+        put(
+            "garmin/activity",
+            &day.to_string(),
+            &session("running", day, 15, 45),
+        );
+        put(
+            "garmin/daily_summary",
+            &date,
+            &serde_json::json!({
+                "includesWellnessData": day != 29, "totalSteps": 9000,
+                "restingHeartRate": if day == 28 { 130 } else { 50 },
+            }),
+        );
+    }
+    put(
+        "garmin/activity",
+        "99",
+        &session("indoor_cycling", 1, 20, 32),
+    );
+    put(
+        "peloton/workout",
+        "a",
+        &serde_json::json!({
+            "status": "COMPLETE", "fitness_discipline": "cycling",
+            "start_time": 1_893_528_060, "end_time": 1_893_529_860,
+            "created_at": 1_893_528_060, "device_time_created_at": 1_893_502_860,
+        }),
+    );
+    put(
+        "garmin/sleep",
+        "2030-01-30",
+        &serde_json::json!({ "dailySleepDTO": { "sleepTimeSeconds": 27_000 } }),
+    );
+    let weight = |id: u32, date: &str, at: Option<u64>, grams: u32| {
+        serde_json::json!({
+            "samplePk": id, "calendarDate": date, "timestampGMT": at, "weight": grams,
+        })
+    };
+    put(
+        "garmin/weigh_ins_month",
+        "2030-01",
+        &serde_json::json!({ "dailyWeightSummaries": [{ "allWeightMetrics": [
+            weight(1, "2030-01-30", Some(1_896_030_000_000), 70_240),
+            weight(2, "2030-01-30", Some(1_896_020_000_000), 71_000),
+            weight(3, "2030-01-30", None, 72_000),
+            weight(4, "2029-12-25", None, 73_000),
+        ] }] }),
+    );
+    for args in [&["import-v2", landing.to_str().unwrap()][..], &["rebuild"]] {
+        assert!(fitcoach(home, args).status.success());
+    }
+}
+
+#[test]
+fn activities_are_listed_newest_first_and_briefly() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().join("data");
+    let list = |args: &[&str]| fitcoach(&home, &[&["activities"], args].concat());
+    assert_eq!(list(&[]).status.code(), Some(2), "no records yet");
+    athlete(&home, &tmp.path().join("landing"));
+
+    let out = list(&[]);
+    assert!(out.status.success());
+    assert!(out.stdout.len() < 5_000, "{} bytes", out.stdout.len());
+    let all = json(&out.stdout);
+    assert_eq!((&all["found"], &all["shown"]), (&31.into(), &20.into()));
+    assert_eq!(all["up_to_date"], true);
+    assert_eq!(
+        all["activities"][0],
+        serde_json::json!({
+            "id": "garmin:30", "start_local": "2030-01-30T08:00", "sport": "run",
+            "title": "An ordinary title", "indoor": null, "minutes": 45, "km": 10.0,
+            "climb_m": 123, "avg_hr": 133, "max_hr": 155, "avg_power_w": null,
+        })
+    );
+
+    let rides = json(&list(&["--sport", "ride"]).stdout);
+    assert_eq!(rides["found"], 1);
+    assert_eq!(
+        rides["activities"][0]["also_recorded_as"],
+        serde_json::json!(["peloton:a"])
+    );
+    let some = json(&list(&["--since", "2030-01-02", "--until", "2030-01-04"]).stdout);
+    assert_eq!(some["found"], 3);
+    for wrong in [
+        &["--sport", "chess"][..],
+        &["--limit", "0"],
+        &["--limit", "101"],
+        &["--since", "2030-01-04", "--until", "2030-01-02"],
+    ] {
+        assert_eq!(list(wrong).status.code(), Some(2), "{wrong:?}");
+    }
+}
+
+#[test]
+fn days_show_what_is_unknown_and_what_is_doubtful() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().join("data");
+    athlete(&home, &tmp.path().join("landing"));
+    let out = fitcoach(&home, &["days"]);
+    assert!(out.stdout.len() < 3_000, "{} bytes", out.stdout.len());
+    let all = json(&out.stdout);
+    assert_eq!((&all["found"], &all["shown"]), (&31.into(), &14.into()));
+    assert_eq!(
+        all["days"][0],
+        serde_json::json!({
+            "date": "2030-01-30", "has_watch_data": true, "sleep_min": 450, "deep_min": null,
+            "rem_min": null, "awake_min": null, "hrv_ms": null, "resting_hr": 50,
+            "steps": 9000, "weight_kg": 70.2,
+        })
+    );
+    assert_eq!(all["days"][1]["has_watch_data"], false);
+    assert_eq!(
+        all["days"][2]["issues"],
+        serde_json::json!(["resting_hr: implausible value"])
+    );
+    // A weigh-in from before there was a watch.
+    let early = json(&fitcoach(&home, &["days", "--until", "2029-12-31"]).stdout);
+    assert_eq!(early["found"], 1);
+    assert_eq!(early["days"][0]["weight_kg"], 73.0);
+}

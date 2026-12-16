@@ -4,6 +4,7 @@ fitcoach follows [spinstack's practices](https://github.com/hexbinary/spinstack/
 
 - **One program, not a published library.** Crates are split to keep boundaries honest: a crate can only use what its `Cargo.toml` lists. None goes to crates.io.
 - **Output is JSON.** Results go to stdout, and each failure is one JSON object on stderr with a fixed exit code. A command that finishes but finds problems lists them in its result and exits with 3. A sync has two more codes: 4 when a person has to log in, 5 when it stopped early and should be tried later.
+- **Lists are short.** Newest first, with a limit and the number that matched. Values are rounded, units are in the names, and `null` means unknown. Tests hold the size of the default answers.
 - **Tests use temporary folders.** They never read or write a real data folder.
 
 ## Dependencies

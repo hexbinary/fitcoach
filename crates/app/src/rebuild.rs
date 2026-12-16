@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use fitcoach_core::{RULES, Raw, RawItem, Records};
-use fitcoach_store::{Content, DataFolder, RawStore, RecordStore, Source};
+use fitcoach_store::{Content, DataFolder, RawStore, RecordReader, RecordStore, Source};
 use jiff::Timestamp;
 use serde_json::{Value, json};
 
@@ -26,17 +26,23 @@ pub(crate) fn rebuild(folder: &DataFolder, raw: &RawStore) -> Result<(Value, boo
 
 /// The last rebuild, and whether it still matches the original data.
 pub(crate) fn last(folder: &DataFolder, raw: Option<&RawStore>) -> Result<Value, AppError> {
-    let Some(built) = RecordStore::last_built(folder)? else {
+    let Some(reader) = RecordReader::open(folder)? else {
         return Ok(Value::Null);
     };
-    let now = raw.map_or(Ok(0), fetches)?;
+    let built = reader.built();
     Ok(json!({
         "built_at": built.at,
-        "up_to_date": built.raw_fetches == now && built.rules == RULES,
+        "up_to_date": up_to_date(&reader, raw)?,
         "activities": built.activities,
         "days": built.days,
         "issues": built.issues,
     }))
+}
+
+/// Whether a rebuild now would start from the same data and rules.
+pub(crate) fn up_to_date(reader: &RecordReader, raw: Option<&RawStore>) -> Result<bool, AppError> {
+    let built = reader.built();
+    Ok(built.rules == RULES && built.raw_fetches == raw.map_or(Ok(0), fetches)?)
 }
 
 fn fetches(raw: &RawStore) -> Result<u64, AppError> {

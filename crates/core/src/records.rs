@@ -105,7 +105,7 @@ pub struct Activity {
     pub moving_s: Option<f64>,
     /// Metres. A Peloton's is simulated.
     pub distance_m: Option<f64>,
-    /// Metres climbed.
+    /// Metres climbed. Unknown for skiing with lifts.
     pub climb_m: Option<f64>,
     /// Average heart rate.
     pub avg_hr: Option<f64>,

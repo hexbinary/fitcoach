@@ -5,6 +5,7 @@
 
 mod fail;
 mod import;
+mod list;
 mod paths;
 mod rebuild;
 mod sync;
@@ -14,6 +15,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
+use fitcoach_core::Sport;
 use fitcoach_store::{DataFolder, RawStore, Source, Verified};
 use jiff::Timestamp;
 use jiff::civil::Date;
@@ -65,6 +67,20 @@ enum Command {
         /// Say on stderr which month is being fetched.
         #[arg(long)]
         progress: bool,
+    },
+    /// List activities, newest first. An empty value is unknown.
+    Activities {
+        #[command(flatten)]
+        range: list::Asked,
+        /// Only this sport.
+        #[arg(long, value_parser = list::sport)]
+        sport: Option<Sport>,
+    },
+    /// List days, newest first: sleep, HRV, resting heart rate, weight. An
+    /// empty value is unknown.
+    Days {
+        #[command(flatten)]
+        range: list::Asked,
     },
     /// Make the list of activities and days again from the original data. A
     /// sync already does this at its end.
@@ -146,6 +162,8 @@ fn run(command: Command) -> Result<Outcome, AppError> {
             };
             Ok((value, code))
         }
+        Command::Activities { range, sport } => Ok((list::activities(&folder, &range, sport)?, 0)),
+        Command::Days { range } => Ok((list::days(&folder, &range)?, 0)),
         Command::Rebuild => {
             let (value, good) = rebuild::rebuild(&folder, &existing(&folder)?)?;
             Ok((value, exit(good)))

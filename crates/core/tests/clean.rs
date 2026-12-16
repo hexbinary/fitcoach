@@ -249,6 +249,19 @@ fn a_workout_ended_at_once_is_kept_but_is_no_activity() {
 }
 
 #[test]
+fn what_a_lift_climbed_is_not_the_athletes() {
+    let climb = |sport: &str| {
+        let mut day = garmin("1", sport, 0, 90.0);
+        day.1["summaryDTO"]["elevationGain"] = json!(1500.0);
+        only(&sessions(vec![day], vec![])).climb_m
+    };
+    assert_eq!(climb("resort_skiing"), None);
+    assert_eq!(climb("resort_skiing_snowboarding_ws"), None);
+    assert_eq!(climb("backcountry_skiing"), Some(1500.0));
+    assert_eq!(climb("hiking"), Some(1500.0));
+}
+
+#[test]
 fn zero_is_unknown_and_the_local_day_counts() {
     let mut late = garmin("1", "running", 0, 30.0);
     late.1["summaryDTO"]["startTimeGMT"] = json!("2030-03-05T05:30:00.0");

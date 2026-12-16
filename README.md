@@ -35,6 +35,8 @@ What the program can do so far:
 ```sh
 fitcoach status                  # where your data is, and how much
 fitcoach sync                    # bring in what is new from Garmin and Peloton
+fitcoach activities --sport run  # your latest activities, of one sport or all
+fitcoach days --since 2030-01-01 # sleep, HRV, resting heart rate and weight by day
 fitcoach rebuild                 # make the activities and days again from the original data
 fitcoach import-v2 <folder>      # bring in raw files kept by fitcoach-v2
 fitcoach verify                  # check that the original data is undamaged

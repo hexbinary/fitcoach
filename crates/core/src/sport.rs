@@ -68,6 +68,24 @@ const NAMES: &[(&str, Sport)] = &[
 ];
 
 impl Sport {
+    /// Every sport there is.
+    pub const ALL: [Self; 14] = [
+        Self::Run,
+        Self::Hike,
+        Self::Walk,
+        Self::Ride,
+        Self::Swim,
+        Self::Row,
+        Self::Ski,
+        Self::SkiTour,
+        Self::Snowshoe,
+        Self::Climb,
+        Self::Strength,
+        Self::Mobility,
+        Self::Cardio,
+        Self::Other,
+    ];
+
     /// Finds the sport for a source's own name.
     #[must_use]
     pub fn from_source(name: &str) -> Self {
