@@ -10,3 +10,4 @@ One file per decision, numbered. An accepted ADR is never edited: a later one su
 | [0004](0004-entered-data.md) | What a person enters is original data in the raw store; a strength log joins a recording by its sets' times | accepted |
 | [0005](0005-server.md) | `fitcoach serve` is the one way in for the phone and the browser, reached over Tailscale | accepted |
 | [0006](0006-iphone-app.md) | The iPhone app is SwiftUI on a Rust core, free-signed to start | accepted |
+| [0007](0007-media-and-deletion.md) | Images and videos are files kept by checksum; deleting on purpose is one audited command | accepted |
