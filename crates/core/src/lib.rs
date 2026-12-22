@@ -13,12 +13,16 @@ mod merge;
 mod peloton;
 mod records;
 mod sport;
+mod strength;
 
 pub use records::{Activity, Day, Issue, Raw, RawItem, Recording, Records, Sleep, WeighIn};
 pub use sport::Sport;
+pub use strength::{
+    ExerciseRecord, PlannedExerciseRecord, PlannedRecord, StrengthSession, StrengthSet,
+};
 
 /// Raised whenever the same original data would give other records.
-pub const RULES: i64 = 2;
+pub const RULES: i64 = 3;
 
 /// Turns original data into clean records, in a fixed order.
 #[must_use]
@@ -27,6 +31,7 @@ pub fn clean(raw: &Raw) -> Records {
     let mut sessions = garmin::sessions(raw, &mut records);
     sessions.extend(peloton::sessions(raw, &mut records));
     merge::merge(sessions, &mut records);
+    strength::build(raw, &mut records);
     days::days(raw, &mut records);
     days::weigh_ins(raw, &mut records);
     records.sort();

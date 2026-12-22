@@ -5,6 +5,7 @@ use jiff::civil::Date;
 use serde_json::Value;
 
 use crate::Sport;
+use crate::strength::{ExerciseRecord, PlannedRecord, StrengthSession, StrengthSet};
 
 /// One original answer: the source's own id or date, and what it said.
 pub type RawItem = (String, Value);
@@ -26,6 +27,14 @@ pub struct Raw {
     pub peloton_workouts: Vec<RawItem>,
     /// Peloton `performance_graph`, by workout id.
     pub peloton_graphs: Vec<RawItem>,
+    /// Garmin `exercise_sets`, by activity id.
+    pub garmin_exercise_sets: Vec<RawItem>,
+    /// Entered `exercise`, by id.
+    pub entered_exercises: Vec<RawItem>,
+    /// Entered `planned_session`, by id.
+    pub entered_planned: Vec<RawItem>,
+    /// Entered `strength_log`, by id.
+    pub entered_logs: Vec<RawItem>,
 }
 
 /// Says nothing of what is in it: `Debug` output ends up in logs.
@@ -46,6 +55,14 @@ pub struct Records {
     pub days: Vec<Day>,
     /// Weight measurements, oldest first.
     pub weigh_ins: Vec<WeighIn>,
+    /// The exercise catalog, by id.
+    pub exercises: Vec<ExerciseRecord>,
+    /// Planned sessions, by date.
+    pub planned: Vec<PlannedRecord>,
+    /// Strength and physio sessions, oldest first.
+    pub strength_sessions: Vec<StrengthSession>,
+    /// Their sets, by session and position.
+    pub strength_sets: Vec<StrengthSet>,
     /// What is doubtful.
     pub issues: Vec<Issue>,
     /// Original data that could not be read: what, and why. Also in
@@ -74,6 +91,13 @@ impl Records {
             .sort_by(|a, b| (a.start, &a.id).cmp(&(b.start, &b.id)));
         self.weigh_ins
             .sort_by(|a, b| (a.date, &a.id).cmp(&(b.date, &b.id)));
+        self.exercises.sort_by(|a, b| a.id.cmp(&b.id));
+        self.planned
+            .sort_by(|a, b| (a.date, &a.id).cmp(&(b.date, &b.id)));
+        self.strength_sessions
+            .sort_by(|a, b| (a.start, &a.id).cmp(&(b.start, &b.id)));
+        self.strength_sets
+            .sort_by(|a, b| (&a.session_id, a.position).cmp(&(&b.session_id, b.position)));
         self.issues.sort();
         self.issues.dedup();
         self.unreadable.sort();
@@ -97,10 +121,12 @@ pub struct Activity {
     pub local_date: Date,
     /// Local time minus UTC, in seconds.
     pub utc_offset_s: i32,
-    /// From start to end, with pauses.
-    pub elapsed_s: f64,
-    /// While the recording ran: the training time.
-    pub duration_s: f64,
+    /// From start to end, with pauses. Unknown for a session logged
+    /// without a watch.
+    pub elapsed_s: Option<f64>,
+    /// While the recording ran: the training time. Unknown for a session
+    /// logged without a watch.
+    pub duration_s: Option<f64>,
     /// While moving.
     pub moving_s: Option<f64>,
     /// Metres. A Peloton's is simulated.

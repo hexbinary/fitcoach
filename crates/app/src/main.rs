@@ -3,11 +3,13 @@
 //! Results go to stdout as JSON. Every failure is one JSON object on stderr
 //! with a fixed exit code, and nothing ever prompts.
 
+mod enter;
 mod fail;
 mod import;
 mod list;
 mod paths;
 mod rebuild;
+mod strength;
 mod sync;
 
 use std::io::Write as _;
@@ -15,6 +17,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
+use fitcoach_api::{By, FORMAT, SETTINGS_ITEM, Unit, kind};
 use fitcoach_core::Sport;
 use fitcoach_store::{DataFolder, RawStore, Source, Verified};
 use jiff::Timestamp;
@@ -82,6 +85,12 @@ enum Command {
         #[command(flatten)]
         range: list::Asked,
     },
+    /// List strength and physio sessions, newest first, each set in one
+    /// short line in the athlete's weight unit.
+    Strength {
+        #[command(flatten)]
+        range: list::Asked,
+    },
     /// Make the list of activities and days again from the original data. A
     /// sync already does this at its end.
     Rebuild,
@@ -96,6 +105,48 @@ enum Command {
         #[arg(long)]
         backup_to: Option<PathBuf>,
     },
+    /// The exercise catalog: one entry per exercise, strength and physio.
+    Exercise {
+        #[command(subcommand)]
+        action: ExerciseAction,
+    },
+    /// Plan a session from a JSON file (`-` for stdin). Without an id, one
+    /// is made from the content. Sending a plan again with its id corrects
+    /// it.
+    PlanSession {
+        /// The plan's id.
+        id: Option<String>,
+        #[command(flatten)]
+        input: Input,
+    },
+    /// Log a strength or physio session from a JSON file (`-` for stdin).
+    /// Without an id, one is made from the content. Sending a log again with
+    /// its id corrects it; the old version is kept.
+    Log {
+        /// The log's id.
+        id: Option<String>,
+        #[command(flatten)]
+        input: Input,
+    },
+    /// Take back a log or a planned session entered by mistake. It is kept,
+    /// marked as withdrawn, and no longer counts.
+    Withdraw {
+        /// `log` or `plan`.
+        #[arg(value_parser = ["log", "plan"])]
+        what: String,
+        /// Its id.
+        id: String,
+        #[command(flatten)]
+        who: Who,
+    },
+    /// Change the athlete's settings.
+    Settings {
+        /// The unit weights are shown in.
+        #[arg(long, value_parser = unit, value_name = "lb|kg")]
+        weight_unit: Unit,
+        #[command(flatten)]
+        who: Who,
+    },
     /// Write a complete, checked copy of the original data.
     Backup {
         /// An existing folder, best on another disk. Otherwise `backups` in
@@ -103,6 +154,58 @@ enum Command {
         #[arg(long)]
         to: Option<PathBuf>,
     },
+}
+
+/// What to do with the catalog.
+#[derive(Debug, Subcommand)]
+enum ExerciseAction {
+    /// Add an exercise from a JSON file (`-` for stdin). Its id never
+    /// changes; everything else can.
+    Add {
+        /// A short id such as `db-bench-press`.
+        id: String,
+        #[command(flatten)]
+        input: Input,
+    },
+    /// Replace an exercise's current version with a JSON file.
+    Change {
+        /// Its id.
+        id: String,
+        #[command(flatten)]
+        input: Input,
+    },
+    /// List the catalog.
+    List {
+        /// Also the retired ones.
+        #[arg(long)]
+        retired: bool,
+    },
+    /// Stop offering an exercise. Old logs still name it.
+    Retire {
+        /// Its id.
+        id: String,
+        #[command(flatten)]
+        who: Who,
+    },
+}
+
+/// A JSON value to enter.
+#[derive(Debug, clap::Args)]
+struct Input {
+    /// The JSON file, or `-` for stdin.
+    #[arg(long)]
+    file: PathBuf,
+    /// When this version was saved where it was made. Otherwise now.
+    #[arg(long, value_name = "TIME")]
+    saved_at: Option<Timestamp>,
+}
+
+/// Who is making a change that has no JSON of its own.
+#[derive(Debug, clap::Args)]
+struct Who {
+    /// `athlete` or `claude`.
+    #[arg(long, value_parser = by)]
+    by: By,
 }
 
 /// Finished, but the result lists problems.
@@ -115,6 +218,22 @@ const STOPPED_EARLY: u8 = 5;
 
 /// A command's result, and its exit code.
 type Outcome = (Value, u8);
+
+fn by(name: &str) -> Result<By, String> {
+    match name {
+        "athlete" => Ok(By::Athlete),
+        "claude" => Ok(By::Claude),
+        _ => Err("it is athlete or claude".to_owned()),
+    }
+}
+
+fn unit(name: &str) -> Result<Unit, String> {
+    match name {
+        "lb" => Ok(Unit::Lb),
+        "kg" => Ok(Unit::Kg),
+        _ => Err("it is lb or kg".to_owned()),
+    }
+}
 
 fn source(name: &str) -> Result<Source, String> {
     let found = Source::SYNCED.into_iter().find(|s| s.name() == name);
@@ -173,6 +292,7 @@ fn run(command: Command) -> Result<Outcome, AppError> {
         }
         Command::Activities { range, sport } => Ok((list::activities(&folder, &range, sport)?, 0)),
         Command::Days { range } => Ok((list::days(&folder, &range)?, 0)),
+        Command::Strength { range } => Ok((strength::sessions(&folder, &range)?, 0)),
         Command::Rebuild => {
             let (value, good) = rebuild::rebuild(&folder, &existing(&folder)?)?;
             Ok((value, exit(good)))
@@ -180,6 +300,117 @@ fn run(command: Command) -> Result<Outcome, AppError> {
         Command::Verify => Ok(checked(&existing(&folder)?.verify()?, None)),
         Command::Backup { to } => backup(&folder, to),
         Command::Upgrade { backup_to } => upgrade(&folder, backup_to),
+        Command::Exercise { action } => exercise(&folder, action),
+        Command::PlanSession { id, input } => entered(
+            &folder,
+            "plan-session",
+            kind::PLANNED_SESSION,
+            id,
+            &input,
+            enter::Exists::Either,
+        ),
+        Command::Log { id, input } => entered(
+            &folder,
+            "log",
+            kind::STRENGTH_LOG,
+            id,
+            &input,
+            enter::Exists::Either,
+        ),
+        Command::Withdraw { what, id, who } => {
+            let item_kind = if what == "log" {
+                kind::STRENGTH_LOG
+            } else {
+                kind::PLANNED_SESSION
+            };
+            let by = by_value(who.by);
+            let value = enter::amend(&folder, "withdraw", item_kind, &id, Timestamp::now(), |v| {
+                v["withdrawn"] = true.into();
+                v["by"] = by;
+            })?;
+            Ok((value, 0))
+        }
+        Command::Settings { weight_unit, who } => {
+            let value = json!({
+                "format": FORMAT,
+                "by": by_value(who.by),
+                "weight_unit": weight_unit.name(),
+            });
+            let entry = enter::Entry {
+                command: "settings",
+                kind: kind::SETTINGS,
+                id: Some(SETTINGS_ITEM.to_owned()),
+                value,
+                saved_at: Timestamp::now(),
+                exists: enter::Exists::Either,
+                check: true,
+            };
+            Ok((enter::enter(&folder, entry)?, 0))
+        }
+    }
+}
+
+fn exercise(folder: &DataFolder, action: ExerciseAction) -> Result<Outcome, AppError> {
+    match action {
+        ExerciseAction::Add { id, input } => entered(
+            folder,
+            "exercise add",
+            kind::EXERCISE,
+            Some(id),
+            &input,
+            enter::Exists::No,
+        ),
+        ExerciseAction::Change { id, input } => entered(
+            folder,
+            "exercise change",
+            kind::EXERCISE,
+            Some(id),
+            &input,
+            enter::Exists::Yes,
+        ),
+        ExerciseAction::List { retired } => Ok((strength::exercises(folder, retired)?, 0)),
+        ExerciseAction::Retire { id, who } => {
+            let by = by_value(who.by);
+            let value = enter::amend(
+                folder,
+                "exercise retire",
+                kind::EXERCISE,
+                &id,
+                Timestamp::now(),
+                |v| {
+                    v["retired"] = true.into();
+                    v["by"] = by;
+                },
+            )?;
+            Ok((value, 0))
+        }
+    }
+}
+
+fn entered(
+    folder: &DataFolder,
+    command: &str,
+    item_kind: &'static str,
+    id: Option<String>,
+    input: &Input,
+    exists: enter::Exists,
+) -> Result<Outcome, AppError> {
+    let entry = enter::Entry {
+        command,
+        kind: item_kind,
+        id,
+        value: enter::json_from(&input.file)?,
+        saved_at: input.saved_at.unwrap_or_else(Timestamp::now),
+        exists,
+        check: true,
+    };
+    Ok((enter::enter(folder, entry)?, 0))
+}
+
+fn by_value(by: By) -> Value {
+    match by {
+        By::Athlete => "athlete".into(),
+        By::Claude => "claude".into(),
     }
 }
 

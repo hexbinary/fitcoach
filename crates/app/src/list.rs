@@ -29,7 +29,7 @@ pub(crate) struct Asked {
 }
 
 impl Asked {
-    fn range(&self, otherwise: u32) -> Result<Range, AppError> {
+    pub(crate) fn range(&self, otherwise: u32) -> Result<Range, AppError> {
         if let (Some(since), Some(until)) = (self.since, self.until)
             && since > until
         {
@@ -77,7 +77,7 @@ pub(crate) fn days(folder: &DataFolder, asked: &Asked) -> Result<Value, AppError
 }
 
 /// The records, and whether they match the original data.
-fn open(folder: &DataFolder) -> Result<(RecordReader, bool), AppError> {
+pub(crate) fn open(folder: &DataFolder) -> Result<(RecordReader, bool), AppError> {
     let reader = RecordReader::open(folder)?
         .ok_or_else(|| AppError::invalid("there are no records yet: run `fitcoach rebuild`"))?;
     // Other rules can mean other tables.
@@ -98,7 +98,7 @@ fn activity(row: &ActivityRow) -> Value {
         "sport": row.sport,
         "title": row.title,
         "indoor": row.indoor,
-        "minutes": rounded(row.duration_s / 60.0, 0),
+        "minutes": row.duration_s.map(|s| rounded(s / 60.0, 0)),
         "km": row.distance_m.map(|m| rounded(m / 1000.0, 1)),
         "climb_m": row.climb_m.map(|m| rounded(m, 0)),
         "avg_hr": row.avg_hr.map(|hr| rounded(hr, 0)),

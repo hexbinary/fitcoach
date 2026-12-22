@@ -11,9 +11,9 @@ mod raw;
 mod records;
 
 pub use folder::{DataFolder, FolderError};
-pub use lists::{ActivityRow, DayRow, Listed, Range};
+pub use lists::{ActivityRow, DayRow, ExerciseRow, Listed, Range, SetRow, StrengthRow};
 pub use raw::{
     Batch, Content, Counts, Fetch, Fetched, Problem, RawError, RawStore, Recorded, Source,
     SourceCounts, Upgraded, Verified,
 };
-pub use records::{Built, Rebuild, RecordError, RecordReader, RecordStore};
+pub use records::{Audit, Built, Rebuild, RecordError, RecordReader, RecordStore};

@@ -36,7 +36,7 @@ pub struct ActivityRow {
     pub sport: String,
     pub title: Option<String>,
     pub indoor: Option<bool>,
-    pub duration_s: f64,
+    pub duration_s: Option<f64>,
     pub distance_m: Option<f64>,
     pub climb_m: Option<f64>,
     pub avg_hr: Option<f64>,
@@ -185,6 +185,166 @@ impl RecordReader {
         )?;
         let rows = rows.collect::<Result<_, _>>()?;
         Ok(Listed { found, rows })
+    }
+}
+
+/// One strength or physio session in a list. `None` is unknown.
+#[derive(Debug, Clone, PartialEq)]
+#[allow(
+    missing_docs,
+    reason = "the same as in `fitcoach_core::StrengthSession`"
+)]
+pub struct StrengthRow {
+    pub id: String,
+    pub local_date: String,
+    /// Where the athlete was, to the minute.
+    pub start_local: Option<String>,
+    pub kind: String,
+    pub source: String,
+    pub activity_id: Option<String>,
+    pub joined: String,
+    pub planned_id: Option<String>,
+    pub planned_name: Option<String>,
+    pub notes: Option<String>,
+    pub media: u64,
+    /// Its sets, in order.
+    pub sets: Vec<SetRow>,
+    /// What is doubtful about it, each as `field: reason`.
+    pub issues: Vec<String>,
+}
+
+/// One set in a list. `None` is not measured.
+#[derive(Debug, Clone, PartialEq)]
+#[allow(missing_docs, reason = "the same as in `fitcoach_core::StrengthSet`")]
+pub struct SetRow {
+    pub exercise_id: Option<String>,
+    pub exercise_name: Option<String>,
+    pub watch_exercise: Option<String>,
+    pub side: Option<String>,
+    pub kind: String,
+    pub weight: Option<f64>,
+    pub unit: Option<String>,
+    pub weight_kg: Option<f64>,
+    pub reps: Option<u32>,
+    pub rir: Option<u8>,
+    pub hold_s: Option<u32>,
+    pub fatigue: Option<String>,
+}
+
+/// One catalog entry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(
+    missing_docs,
+    reason = "the same as in `fitcoach_core::ExerciseRecord`"
+)]
+pub struct ExerciseRow {
+    pub id: String,
+    pub name: String,
+    pub mode: String,
+    pub load: String,
+    pub unilateral: bool,
+    pub garmin: Option<String>,
+    pub retired: bool,
+}
+
+impl RecordReader {
+    /// Lists strength and physio sessions, newest first, with their sets.
+    ///
+    /// # Errors
+    ///
+    /// If the database refuses.
+    pub fn strength(&self, range: Range) -> Result<Listed<StrengthRow>, RecordError> {
+        const MATCH: &str = "from strength_session s
+            where (:since is null or local_date >= :since)
+              and (:until is null or local_date <= :until)";
+        let (since, until) = range.text();
+        let span: [(&str, &dyn ToSql); 2] = [(":since", &since), (":until", &until)];
+        let found = self
+            .db
+            .query_row(&format!("select count(*) {MATCH}"), &span, |row| row.get(0))?;
+        let mut query = self.db.prepare(&format!(
+            "select s.id, s.local_date,
+                 (select strftime('%Y-%m-%dT%H:%M', s.start_utc, a.utc_offset_s || ' seconds')
+                  from activity a where a.id = coalesce(s.activity_id, s.id)),
+                 s.kind, s.source, s.activity_id, s.joined, s.planned_id,
+                 (select name from planned_session p where p.id = s.planned_id),
+                 s.notes, s.media,
+                 (select group_concat(field || ': ' || reason, char(10)) from
+                     (select * from issue where about = s.id order by field, reason))
+             {MATCH}
+             order by s.start_utc desc, s.id desc limit :limit"
+        ))?;
+        let rows = query.query_map(
+            named_params! { ":since": since, ":until": until, ":limit": range.limit },
+            |row| {
+                Ok(StrengthRow {
+                    id: row.get(0)?,
+                    local_date: row.get(1)?,
+                    start_local: row.get(2)?,
+                    kind: row.get(3)?,
+                    source: row.get(4)?,
+                    activity_id: row.get(5)?,
+                    joined: row.get(6)?,
+                    planned_id: row.get(7)?,
+                    planned_name: row.get(8)?,
+                    notes: row.get(9)?,
+                    media: row.get(10)?,
+                    sets: Vec::new(),
+                    issues: parts(row.get(11)?),
+                })
+            },
+        )?;
+        let mut rows: Vec<StrengthRow> = rows.collect::<Result<_, _>>()?;
+        let mut sets = self.db.prepare_cached(
+            "select t.exercise_id, e.name, t.watch_exercise, t.side, t.kind, t.weight, t.unit,
+                 t.weight_kg, t.reps, t.rir, t.hold_s, t.fatigue
+             from strength_set t left join exercise e on e.id = t.exercise_id
+             where t.session_id = ?1 order by t.position",
+        )?;
+        for row in &mut rows {
+            let found = sets.query_map([&row.id], |set| {
+                Ok(SetRow {
+                    exercise_id: set.get(0)?,
+                    exercise_name: set.get(1)?,
+                    watch_exercise: set.get(2)?,
+                    side: set.get(3)?,
+                    kind: set.get(4)?,
+                    weight: set.get(5)?,
+                    unit: set.get(6)?,
+                    weight_kg: set.get(7)?,
+                    reps: set.get(8)?,
+                    rir: set.get(9)?,
+                    hold_s: set.get(10)?,
+                    fatigue: set.get(11)?,
+                })
+            })?;
+            row.sets = found.collect::<Result<_, _>>()?;
+        }
+        Ok(Listed { found, rows })
+    }
+
+    /// The exercise catalog, by id.
+    ///
+    /// # Errors
+    ///
+    /// If the database refuses.
+    pub fn exercises(&self, retired: bool) -> Result<Vec<ExerciseRow>, RecordError> {
+        let mut query = self.db.prepare(
+            "select id, name, mode, load, unilateral, garmin, retired from exercise
+             where ?1 or not retired order by id",
+        )?;
+        let rows = query.query_map([retired], |row| {
+            Ok(ExerciseRow {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                mode: row.get(2)?,
+                load: row.get(3)?,
+                unilateral: row.get(4)?,
+                garmin: row.get(5)?,
+                retired: row.get(6)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
     }
 }
 

@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use fitcoach_api::kind;
 use fitcoach_core::{RULES, Raw, RawItem, Records};
 use fitcoach_store::{Content, DataFolder, RawStore, RecordReader, RecordStore, Source};
 use jiff::Timestamp;
@@ -69,6 +70,10 @@ fn read(raw: &RawStore) -> Result<Raw, AppError> {
         garmin_weigh_ins: all(Source::Garmin, "weigh_ins_month")?,
         peloton_workouts: all(Source::Peloton, "workout")?,
         peloton_graphs: all(Source::Peloton, "performance_graph")?,
+        garmin_exercise_sets: all(Source::Garmin, "exercise_sets")?,
+        entered_exercises: all(Source::Entered, kind::EXERCISE)?,
+        entered_planned: all(Source::Entered, kind::PLANNED_SESSION)?,
+        entered_logs: all(Source::Entered, kind::STRENGTH_LOG)?,
     })
 }
 
@@ -96,6 +101,10 @@ fn told(records: &Records) -> Value {
         "by_sport": sports,
         "days": records.days.len(),
         "weigh_ins": records.weigh_ins.len(),
+        "exercises": records.exercises.len(),
+        "planned_sessions": records.planned.len(),
+        "strength_sessions": records.strength_sessions.len(),
+        "strength_sets": records.strength_sets.len(),
         "issues": records.issues.len(),
         "unreadable": records.unreadable.len(),
         "unreadable_items": unreadable,

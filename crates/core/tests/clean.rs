@@ -128,7 +128,10 @@ fn a_peloton_ride_alone_keeps_its_own_values() {
     let ride = only(&records);
     assert_eq!(ride.utc_offset_s, -7 * 3600);
     assert_eq!(ride.local_date.to_string(), "2030-03-04");
-    assert_eq!((ride.elapsed_s, ride.duration_s), (3600.0, 3000.0));
+    assert_eq!(
+        (ride.elapsed_s, ride.duration_s),
+        (Some(3600.0), Some(3000.0))
+    );
     assert_eq!((ride.avg_hr, ride.max_hr), (Some(130.0), Some(160.0)));
 }
 
@@ -153,7 +156,7 @@ fn a_watch_started_late_does_not_shorten_the_class() {
     );
     let ride = only(&records);
     assert_eq!(ride.id, "peloton:a");
-    assert_eq!(ride.duration_s, 2700.0);
+    assert_eq!(ride.duration_s, Some(2700.0));
     assert_eq!(ride.hr_from.as_deref(), Some("garmin:1"));
 }
 

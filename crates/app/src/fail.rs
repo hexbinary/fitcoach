@@ -15,6 +15,7 @@ pub(crate) struct AppError {
     exit: u8,
     kind: &'static str,
     message: String,
+    problems: Vec<String>,
 }
 
 impl AppError {
@@ -23,6 +24,7 @@ impl AppError {
             exit: INTERNAL,
             kind: "internal",
             message: message.into(),
+            problems: Vec::new(),
         }
     }
 
@@ -31,12 +33,25 @@ impl AppError {
             exit: INVALID_INPUT,
             kind: "invalid_input",
             message: message.into(),
+            problems: Vec::new(),
+        }
+    }
+
+    /// Refused, with every problem found, each naming its field.
+    pub(crate) fn refused(message: impl Into<String>, problems: Vec<String>) -> Self {
+        Self {
+            problems,
+            ..Self::invalid(message)
         }
     }
 
     /// What is printed, for a result that goes on despite it.
     pub(crate) fn object(&self) -> Value {
-        json!({ "error": self.kind, "message": self.message })
+        let mut object = json!({ "error": self.kind, "message": self.message });
+        if !self.problems.is_empty() {
+            object["problems"] = json!(self.problems);
+        }
+        object
     }
 
     /// Prints the JSON object on stderr and returns the exit code.

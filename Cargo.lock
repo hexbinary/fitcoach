@@ -297,11 +297,14 @@ name = "fitcoach"
 version = "0.0.0"
 dependencies = [
  "clap",
+ "fitcoach-api",
  "fitcoach-core",
  "fitcoach-sources",
  "fitcoach-store",
  "jiff",
+ "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "tokio",
  "zstd",

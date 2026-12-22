@@ -1,6 +1,9 @@
 //! Clean records: everything rebuilt from the raw store (ADR-0003).
 
-use fitcoach_core::{Activity, Day, Issue, Recording, Records, WeighIn};
+use fitcoach_core::{
+    Activity, Day, ExerciseRecord, Issue, PlannedRecord, Recording, Records, StrengthSession,
+    StrengthSet, WeighIn,
+};
 use jiff::Timestamp;
 use rusqlite::{Connection, OpenFlags, OptionalExtension as _, Transaction, params};
 
@@ -9,12 +12,32 @@ use crate::raw::private_file;
 
 const FILE: &str = "fitcoach.db";
 /// Raised when a table a rebuild does not make again changes. An older
-/// program refuses a newer file.
-const VERSION: i64 = 1;
+/// program refuses a newer file. Version 2 added `audit`.
+const VERSION: i64 = 2;
+
+/// Kept across rebuilds: every write a command made, and when it reached
+/// this computer.
+const AUDIT: &str = "
+create table if not exists audit (
+    id          integer primary key,
+    received_at text not null,
+    command     text not null,
+    kind        text not null,
+    item        text not null,
+    version_at  text not null,
+    by          text not null,
+    outcome     text not null
+) strict;
+";
 
 /// Made again by every rebuild, so changing them needs no migration.
 /// Anything the athlete enters goes in tables of its own.
 const CLEAN: &str = "
+drop table if exists strength_set;
+drop table if exists strength_session;
+drop table if exists planned_exercise;
+drop table if exists planned_session;
+drop table if exists exercise;
 drop table if exists build;
 drop table if exists issue;
 drop table if exists weigh_in;
@@ -30,8 +53,8 @@ create table activity (
     start_utc    text    not null,
     local_date   text    not null,
     utc_offset_s integer not null,
-    elapsed_s    real    not null check (elapsed_s > 0),
-    duration_s   real    not null check (duration_s > 0),
+    elapsed_s    real    check (elapsed_s > 0),
+    duration_s   real    check (duration_s > 0),
     moving_s     real,
     distance_m   real,
     climb_m      real,
@@ -86,6 +109,73 @@ create table issue (
     primary key (about, field, reason)
 ) strict;
 
+create table exercise (
+    id         text    primary key,
+    name       text    not null,
+    mode       text    not null,
+    load       text    not null,
+    unilateral integer not null check (unilateral in (0, 1)),
+    garmin     text,
+    retired    integer not null check (retired in (0, 1))
+) strict;
+
+create table planned_session (
+    id      text primary key,
+    date    text not null,
+    name    text not null,
+    kind    text not null,
+    done_by text
+) strict;
+create index planned_date on planned_session (date);
+
+create table planned_exercise (
+    planned_id text    not null references planned_session (id) deferrable initially deferred,
+    position   integer not null,
+    exercise   text    not null,
+    sets       integer not null,
+    reps       integer,
+    weight     real,
+    unit       text,
+    hold_s     integer,
+    primary key (planned_id, position)
+) strict;
+
+create table strength_session (
+    id           text    primary key,
+    source       text    not null check (source in ('log', 'watch')),
+    log_id       text,
+    recording_id text    references recording (id) deferrable initially deferred,
+    activity_id  text    references activity (id) deferrable initially deferred,
+    planned_id   text,
+    kind         text    not null,
+    start_utc    text    not null,
+    end_utc      text,
+    local_date   text    not null,
+    joined       text    not null,
+    notes        text,
+    media        integer not null
+) strict;
+create index strength_session_date on strength_session (local_date);
+
+create table strength_set (
+    session_id     text    not null references strength_session (id) deferrable initially deferred,
+    position       integer not null,
+    exercise_id    text,
+    watch_exercise text,
+    side           text,
+    kind           text    not null,
+    at_utc         text,
+    weight         real,
+    unit           text,
+    weight_kg      real,
+    reps           integer,
+    rir            integer,
+    hold_s         integer,
+    fatigue        text,
+    primary key (session_id, position)
+) strict;
+create index strength_set_exercise on strength_set (exercise_id);
+
 create table build (
     only_one    integer primary key check (only_one = 1),
     built_at    text    not null,
@@ -113,6 +203,25 @@ pub enum RecordError {
     /// Rows point to rows that do not exist: a mistake in this program.
     #[error("the new records do not fit together, so the old ones were kept")]
     Broken,
+}
+
+/// One write, for the audit log.
+#[derive(Debug, Clone, Copy)]
+pub struct Audit<'a> {
+    /// When it reached this computer.
+    pub received_at: Timestamp,
+    /// The command, such as `log`.
+    pub command: &'a str,
+    /// The raw store's kind.
+    pub kind: &'a str,
+    /// The item.
+    pub item: &'a str,
+    /// The version's own time.
+    pub version_at: Timestamp,
+    /// Who entered it.
+    pub by: &'a str,
+    /// What happened: `new`, `repeat` or `unchanged`.
+    pub outcome: &'a str,
 }
 
 /// The last rebuild, and how much it made.
@@ -156,7 +265,30 @@ impl RecordStore {
         // point to each other is refused otherwise.
         db.pragma_update(None, "foreign_keys", false)?;
         known(&db)?;
+        db.execute_batch(AUDIT)?;
         Ok(Self { db })
+    }
+
+    /// Notes a write in the audit log.
+    ///
+    /// # Errors
+    ///
+    /// If the database refuses.
+    pub fn audit(&self, entry: &Audit<'_>) -> Result<(), RecordError> {
+        self.db.execute(
+            "insert into audit (received_at, command, kind, item, version_at, by, outcome)
+             values (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                text(entry.received_at),
+                entry.command,
+                entry.kind,
+                entry.item,
+                text(entry.version_at),
+                entry.by,
+                entry.outcome
+            ],
+        )?;
+        Ok(())
     }
 
     /// Starts a rebuild. Another one has to wait until this one ends, so
@@ -279,6 +411,18 @@ impl Rebuild<'_> {
         for issue in &records.issues {
             self.issue(issue)?;
         }
+        for exercise in &records.exercises {
+            self.exercise(exercise)?;
+        }
+        for planned in &records.planned {
+            self.planned(planned)?;
+        }
+        for session in &records.strength_sessions {
+            self.strength_session(session)?;
+        }
+        for set in &records.strength_sets {
+            self.strength_set(set)?;
+        }
         self.tx.execute(
             "insert into build (only_one, built_at, raw_fetches, rules) values (1, ?1, ?2, ?3)",
             params![text(at), raw_fetches, rules],
@@ -378,6 +522,96 @@ impl Rebuild<'_> {
                 w.weight_kg,
                 w.body_fat_pct,
                 w.method,
+            ])?;
+        Ok(())
+    }
+
+    fn exercise(&self, e: &ExerciseRecord) -> Result<(), RecordError> {
+        self.tx
+            .prepare_cached(
+                "insert into exercise (id, name, mode, load, unilateral, garmin, retired)
+                 values (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            )?
+            .execute(params![
+                e.id,
+                e.name,
+                e.mode,
+                e.load,
+                e.unilateral,
+                e.garmin,
+                e.retired
+            ])?;
+        Ok(())
+    }
+
+    fn planned(&self, p: &PlannedRecord) -> Result<(), RecordError> {
+        self.tx
+            .prepare_cached(
+                "insert into planned_session (id, date, name, kind, done_by)
+                 values (?1, ?2, ?3, ?4, ?5)",
+            )?
+            .execute(params![p.id, p.date.to_string(), p.name, p.kind, p.done_by])?;
+        for (position, e) in (1..).zip(&p.exercises) {
+            self.tx
+                .prepare_cached(
+                    "insert into planned_exercise (planned_id, position, exercise, sets, reps,
+                         weight, unit, hold_s)
+                     values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                )?
+                .execute(params![
+                    p.id, position, e.exercise, e.sets, e.reps, e.weight, e.unit, e.hold_s
+                ])?;
+        }
+        Ok(())
+    }
+
+    fn strength_session(&self, s: &StrengthSession) -> Result<(), RecordError> {
+        self.tx
+            .prepare_cached(
+                "insert into strength_session (id, source, log_id, recording_id, activity_id,
+                     planned_id, kind, start_utc, end_utc, local_date, joined, notes, media)
+                 values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+            )?
+            .execute(params![
+                s.id,
+                s.source,
+                s.log_id,
+                s.recording_id,
+                s.activity_id,
+                s.planned_id,
+                s.kind,
+                text(s.start),
+                s.end.map(text),
+                s.local_date.to_string(),
+                s.joined,
+                s.notes,
+                s.media,
+            ])?;
+        Ok(())
+    }
+
+    fn strength_set(&self, s: &StrengthSet) -> Result<(), RecordError> {
+        self.tx
+            .prepare_cached(
+                "insert into strength_set (session_id, position, exercise_id, watch_exercise,
+                     side, kind, at_utc, weight, unit, weight_kg, reps, rir, hold_s, fatigue)
+                 values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+            )?
+            .execute(params![
+                s.session_id,
+                s.position,
+                s.exercise_id,
+                s.watch_exercise,
+                s.side,
+                s.kind,
+                s.at.map(text),
+                s.weight,
+                s.unit,
+                s.weight_kg,
+                s.reps,
+                s.rir,
+                s.hold_s,
+                s.fatigue,
             ])?;
         Ok(())
     }
