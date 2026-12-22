@@ -308,9 +308,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "fitcoach-api"
+version = "0.0.0"
+dependencies = [
+ "jiff",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "fitcoach-core"
 version = "0.0.0"
 dependencies = [
+ "fitcoach-api",
  "jiff",
  "serde_json",
 ]

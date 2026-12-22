@@ -14,6 +14,7 @@ publish = false
 # Versions match spinstack's and connectstack's, so each crate builds once.
 # Why each one is here: docs/practices.md.
 [workspace.dependencies]
+fitcoach-api = { path = "crates/api" }
 fitcoach-core = { path = "crates/core" }
 fitcoach-sources = { path = "crates/sources" }
 fitcoach-store = { path = "crates/store" }
