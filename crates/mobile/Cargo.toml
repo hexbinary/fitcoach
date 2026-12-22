@@ -1,0 +1,59 @@
+[package]
+name = "fitcoach-mobile"
+description = "The iPhone app's core: the session being logged and the queue of unsent logs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+# `staticlib` for the app, `cdylib` for uniffi-bindgen to read, `lib` for
+# tests.
+crate-type = ["lib", "staticlib", "cdylib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[features]
+# Builds the tool that writes the Swift bindings; only `make ios` uses it.
+bindgen = ["uniffi/cli"]
+
+[dependencies]
+fitcoach-api.workspace = true
+fitcoach-core.workspace = true
+jiff.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+uniffi.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+# The workspace's lints, except that the generated bindings need `unsafe`:
+# none is written by hand here.
+[lints.rust]
+unsafe_code = "allow"
+missing_docs = "warn"
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+unused_qualifications = "warn"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"

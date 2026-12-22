@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use fitcoach_api::{Exercise, PlannedSession, Unit, kind, read};
+use fitcoach_api::{Exercise, Media, PlannedSession, Unit, kind, read};
 use fitcoach_store::{Content, DataFolder, Range, RawStore, SetRow, Source};
 use jiff::civil::Date;
 use serde_json::{Value, json};
@@ -56,6 +56,7 @@ pub(crate) fn today(folder: &DataFolder, date: Date) -> Result<Value, AppError> 
         let mut value =
             serde_json::to_value(&exercise).map_err(|err| AppError::internal(err.to_string()))?;
         value["history"] = history.get(&id).cloned().unwrap_or_else(|| json!([]));
+        value["pictures"] = json!(files(&raw, &exercise)?);
         exercises.insert(id, value);
     }
     let with_id = |(id, plan): &&(String, PlannedSession)| {
@@ -71,6 +72,21 @@ pub(crate) fn today(folder: &DataFolder, date: Date) -> Result<Value, AppError> 
         "recent": recent.iter().map(with_id).collect::<Vec<_>>(),
         "exercises": exercises,
     }))
+}
+
+/// The exercise's images and videos, as `<sha256>.<ext>`: the names the
+/// server gives them by.
+fn files(raw: &RawStore, exercise: &Exercise) -> Result<Vec<String>, AppError> {
+    let mut names = Vec::new();
+    for attached in &exercise.media {
+        if let Some(found) = raw.latest(Source::Entered, kind::MEDIA, &attached.media)?
+            && let Content::Json(value) = found.content
+            && let Ok(media) = read::<Media>(&value)
+        {
+            names.push(format!("{}.{}", attached.media, media.ext));
+        }
+    }
+    Ok(names)
 }
 
 /// Every planned session, by id, as last entered.

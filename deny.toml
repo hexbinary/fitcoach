@@ -29,6 +29,9 @@ allow = [
     # webpki-root-certs (via rustls-platform-verifier): Mozilla's root
     # certificate bundle, a permissive data license.
     "CDLA-Permissive-2.0",
+    # uniffi and its parts (crates/mobile, ADR-0006): file-level copyleft.
+    # Used unmodified, so nothing of ours falls under it.
+    "MPL-2.0",
 ]
 
 [bans]
