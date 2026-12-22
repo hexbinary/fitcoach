@@ -45,6 +45,11 @@ impl AppError {
         }
     }
 
+    /// A failure of the program, not of what was asked.
+    pub(crate) const fn is_internal(&self) -> bool {
+        self.exit == INTERNAL
+    }
+
     /// What is printed, for a result that goes on despite it.
     pub(crate) fn object(&self) -> Value {
         let mut object = json!({ "error": self.kind, "message": self.message });

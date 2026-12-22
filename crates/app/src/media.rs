@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use fitcoach_api::{FORMAT, Media, MediaType, Origin, kept, kind};
+use fitcoach_api::{By, FORMAT, Media, MediaType, Origin, kept, kind};
 use fitcoach_core::check;
 use fitcoach_store::{DataFolder, MediaStore};
 use jiff::Timestamp;
@@ -19,6 +19,14 @@ pub(crate) struct Credits {
     pub(crate) source: Option<String>,
 }
 
+/// Who added a file, and when.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Added {
+    pub(crate) by: By,
+    pub(crate) taken_at: Option<Timestamp>,
+    pub(crate) saved_at: Timestamp,
+}
+
 /// Stores a file under its checksum and keeps what it is. Adding it again
 /// changes nothing.
 pub(crate) fn add(
@@ -26,7 +34,7 @@ pub(crate) fn add(
     path: &Path,
     elsewhere: bool,
     credits: Credits,
-    taken_at: Option<Timestamp>,
+    added: Added,
 ) -> Result<Value, AppError> {
     let ext = path
         .extension()
@@ -47,7 +55,7 @@ pub(crate) fn add(
         .len();
     let media = Media {
         format: FORMAT,
-        by: fitcoach_api::By::Athlete,
+        by: added.by,
         media_type,
         ext: ext.clone(),
         size,
@@ -59,7 +67,7 @@ pub(crate) fn add(
         width: None,
         height: None,
         duration_s: None,
-        taken_at,
+        taken_at: added.taken_at,
         licence: credits.licence,
         author: credits.author,
         source: credits.source,
@@ -80,7 +88,7 @@ pub(crate) fn add(
             kind: kind::MEDIA,
             id: Some(stored.hash.clone()),
             value: kept(&media).map_err(|err| AppError::internal(err.0))?,
-            saved_at: Timestamp::now(),
+            saved_at: added.saved_at,
             exists: Exists::Either,
             check: true,
         },

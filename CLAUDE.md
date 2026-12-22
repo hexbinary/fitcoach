@@ -70,6 +70,12 @@ One program, `fitcoach`, from a workspace of small crates:
   (ADR-0003). It does no I/O: no files, database, network or clock. Raise
   `RULES` when the same raw data would give other records.
 - `crates/app`: the program. Connects the others; no calculations in it.
+  `fitcoach serve` is part of it (ADR-0005): the phone and the browser
+  call the same functions as the commands.
+- `crates/mobile`: the phone app's Rust core (ADR-0006): the session being
+  logged, the queue of unsent logs, and the client for `fitcoach serve`.
+- `ios/`: the iPhone app's SwiftUI screens and its XcodeGen spec. Kept out
+  of `make check`; built with `make ios`.
 - `crates/sources`: live sync from Garmin and Peloton into the raw store
   (ADR-0002). Only reads, and cannot log in.
 

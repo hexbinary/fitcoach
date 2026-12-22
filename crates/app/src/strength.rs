@@ -96,20 +96,26 @@ fn exercises_of(sets: &[SetRow], unit: Unit) -> Vec<Value> {
         .collect()
 }
 
+/// The weight in the athlete's unit: as entered when the units match,
+/// otherwise converted and rounded to a tenth.
+pub(crate) fn shown_weight(set: &SetRow, unit: Unit) -> Option<f64> {
+    if set.unit.as_deref() == Some(unit.name()) {
+        set.weight
+    } else {
+        set.weight_kg
+            .map(|kg| (kg / unit.kg() * 10.0).round() / 10.0)
+    }
+}
+
 /// One set, such as `40 lb × 10 @2` or `R 20 s`.
-fn line(set: &SetRow, unit: Unit) -> String {
+pub(crate) fn line(set: &SetRow, unit: Unit) -> String {
     let mut parts = Vec::new();
     match set.side.as_deref() {
         Some("left") => parts.push("L".to_owned()),
         Some("right") => parts.push("R".to_owned()),
         _ => {}
     }
-    let weight = if set.unit.as_deref() == Some(unit.name()) {
-        set.weight
-    } else {
-        set.weight_kg
-            .map(|kg| (kg / unit.kg() * 10.0).round() / 10.0)
-    };
+    let weight = shown_weight(set, unit);
     if let Some(weight) = weight {
         parts.push(format!("{} {}", number(weight), unit.name()));
     }

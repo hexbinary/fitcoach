@@ -9,6 +9,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+axum.workspace = true
 clap.workspace = true
 fitcoach-api.workspace = true
 fitcoach-core.workspace = true
@@ -24,6 +25,7 @@ zstd.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+tower.workspace = true
 
 [lints]
 workspace = true

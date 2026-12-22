@@ -19,7 +19,9 @@ A crate is added only when writing it ourselves would be worse. Versions match s
 | `jiff` | all | Times. The same crate spinstack and connectstack use. The app also turns on the system's time zone, to know which day it is; `api` turns on `serde`, for times in entered data |
 | `connectstack` | sources | Garmin. Ours |
 | `spinstack` | sources | Peloton. Ours |
-| `tokio` | app, tests | Runs the two libraries, which are async. One thread |
+| `tokio` | app, tests | Runs the two libraries, which are async, and `fitcoach serve`. One thread; reads and writes of the data folder run on its blocking pool |
+| `axum` | app | `fitcoach serve` (ADR-0005). HTTP/1 only, without its JSON and form extras: bodies are read as bytes and checked like any entered data |
+| `tower` | tests | Calls the server's routes directly, with no network |
 | `serde` | sources, api, app | Reads the settings of the `connectstack` and `spinstack` commands, and the formats of entered data |
 | `thiserror` | store, sources | Derives the error types; nothing at runtime |
 | `clap` | app | Arguments, subcommands and help from one definition. No colour, no wrapping |

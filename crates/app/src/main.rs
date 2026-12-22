@@ -10,7 +10,9 @@ mod import;
 mod list;
 mod media;
 mod paths;
+mod phone;
 mod rebuild;
+mod serve;
 mod strength;
 mod sync;
 
@@ -175,6 +177,17 @@ enum Command {
         /// Delete it for good.
         #[arg(long)]
         yes: bool,
+    },
+    /// Answer the phone and the browser on this computer only, until
+    /// stopped. `tailscale serve` brings your own devices to it, and only
+    /// requests from --owner are let in.
+    Serve {
+        /// Your Tailscale login, such as you@example.com.
+        #[arg(long)]
+        owner: String,
+        /// The port on this computer.
+        #[arg(long, default_value_t = serve::PORT)]
+        port: u16,
     },
     /// Write a complete, checked copy of the original data.
     Backup {
@@ -367,6 +380,10 @@ fn run(command: Command) -> Result<Outcome, AppError> {
             Ok(checked(&verified, None))
         }
         Command::Backup { to } => backup(&folder, to),
+        Command::Serve { owner, port } => {
+            serve::run(serve::Shared::new(folder, owner), port)?;
+            Ok((json!({ "stopped": true }), 0))
+        }
         Command::Upgrade { backup_to } => upgrade(&folder, backup_to),
         other => entry(&folder, other),
     }
@@ -437,7 +454,12 @@ fn entry(folder: &DataFolder, command: Command) -> Result<Outcome, AppError> {
                 author,
                 source,
             };
-            Ok((media::add(folder, &path, elsewhere, credits, taken_at)?, 0))
+            let added = media::Added {
+                by: By::Athlete,
+                taken_at,
+                saved_at: Timestamp::now(),
+            };
+            Ok((media::add(folder, &path, elsewhere, credits, added)?, 0))
         }
         Command::Settings { weight_unit, who } => {
             let value = json!({

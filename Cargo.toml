@@ -18,6 +18,8 @@ fitcoach-api = { path = "crates/api" }
 fitcoach-core = { path = "crates/core" }
 fitcoach-sources = { path = "crates/sources" }
 fitcoach-store = { path = "crates/store" }
+# `fitcoach serve` (ADR-0005): HTTP/1 only, no JSON or form extras.
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio", "query"] }
 clap = { version = "4.6.10", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "suggestions"] }
 connectstack = { version = "0.1.1", features = ["encrypted-file", "fit-unzip", "keychain-macos"] }
 spinstack = { version = "0.2.0", features = ["encrypted-file", "keychain-macos"] }
@@ -30,6 +32,7 @@ serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
 rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "cache", "fallible_uint"] }
 sha2 = "0.11.3"
 tempfile = "3.27.0"
+tower = { version = "0.5.3", default-features = false, features = ["util"] }
 thiserror = "2.0.21"
 zstd = { version = "0.14.5", default-features = false }
 
