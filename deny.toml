@@ -34,6 +34,12 @@ allow = [
     "MPL-2.0",
 ]
 
+# target-lexicon (via uniffi-bindgen, which only `make ios` runs): Apache-2.0
+# with LLVM's exception, which only loosens it.
+[[licenses.exceptions]]
+crate = "target-lexicon"
+allow = ["Apache-2.0 WITH LLVM-exception"]
+
 [bans]
 # Two versions of one crate is a warning, not yet an error: a young crate's
 # dependencies drift. Tighten to "deny" once the tree settles.

@@ -1,0 +1,6 @@
+// Copy to Local.xcconfig (git ignores it) and fill in your own values.
+// Your team id is the OU of your "Apple Development" certificate, or in
+// Xcode under Settings > Accounts.
+DEVELOPMENT_TEAM = ABCDE12345
+// Any reverse-domain prefix of your own; the app is <prefix>.fitcoach.
+BUNDLE_ID_PREFIX = com.example

@@ -26,3 +26,9 @@ identity.json
 .DS_Store
 # Captured traffic.
 *.har
+
+# The iPhone app: signing details, generated bindings and project, builds.
+/ios/Local.xcconfig
+/ios/Generated/
+/ios/*.xcodeproj/
+/ios/build/
