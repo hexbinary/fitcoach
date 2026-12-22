@@ -1,4 +1,4 @@
-//! Garmin activities.
+//! Garmin activities, and suggestions from Garmin's exercise list.
 
 use jiff::Timestamp;
 use jiff::civil::DateTime;
@@ -79,4 +79,77 @@ fn offset(start: Timestamp, there: DateTime) -> Option<Offset> {
     let there = Offset::UTC.to_timestamp(there).ok()?;
     let seconds = there.as_second() - start.as_second();
     Offset::from_seconds(i32::try_from(seconds).ok()?).ok()
+}
+
+/// Garmin exercises whose names share the most words with `name`, best
+/// first: `(CATEGORY/NAME, display name)`. From Garmin's exercise list as
+/// connectstack reads it. Only a suggestion: a person chooses.
+#[must_use]
+pub fn suggestions(name: &str, catalog: &Value, most: usize) -> Vec<(String, String)> {
+    let words: Vec<String> = name
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| w.len() > 1)
+        .map(str::to_lowercase)
+        .collect();
+    if words.is_empty() {
+        return Vec::new();
+    }
+    let mut scored: Vec<(usize, usize, String, String)> = catalog["exercises"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|exercise| {
+            let category = exercise["category"].as_str()?;
+            let key = exercise["name"].as_str()?;
+            let shown = text(&exercise["display_name"]).unwrap_or_else(|| key.replace('_', " "));
+            let haystack: Vec<String> = shown
+                .split(|c: char| !c.is_alphanumeric())
+                .map(str::to_lowercase)
+                .collect();
+            let score = words.iter().filter(|w| haystack.contains(w)).count();
+            (score > 0).then(|| (score, shown.len(), format!("{category}/{key}"), shown))
+        })
+        .collect();
+    scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
+    scored
+        .into_iter()
+        .take(most)
+        .map(|(_, _, id, shown)| (id, shown))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn suggestions_rank_by_shared_words_then_brevity() {
+        let catalog = json!({ "exercises": [
+            { "category": "BENCH_PRESS", "name": "BARBELL_BENCH_PRESS", "display_name": "Barbell Bench Press" },
+            { "category": "BENCH_PRESS", "name": "DUMBBELL_BENCH_PRESS", "display_name": "Dumbbell Bench Press" },
+            { "category": "BENCH_PRESS", "name": "INCLINE_DUMBBELL_BENCH_PRESS", "display_name": "Incline Dumbbell Bench Press" },
+            { "category": "SQUAT", "name": "GOBLET_SQUAT", "display_name": null },
+        ]});
+        let found = suggestions("Dumbbell bench press", &catalog, 2);
+        assert_eq!(
+            found,
+            [
+                (
+                    "BENCH_PRESS/DUMBBELL_BENCH_PRESS".to_owned(),
+                    "Dumbbell Bench Press".to_owned()
+                ),
+                (
+                    "BENCH_PRESS/INCLINE_DUMBBELL_BENCH_PRESS".to_owned(),
+                    "Incline Dumbbell Bench Press".to_owned()
+                ),
+            ]
+        );
+        assert_eq!(
+            suggestions("goblet squat", &catalog, 5)[0].1,
+            "GOBLET SQUAT"
+        );
+        assert_eq!(suggestions("", &catalog, 5), []);
+    }
 }

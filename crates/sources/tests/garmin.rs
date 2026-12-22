@@ -395,3 +395,20 @@ async fn charts_are_fetched_only_when_there_is_no_recording() {
     assert_eq!(home.items("activity_fit"), ["1", "2"]);
     assert_eq!(home.items("activity_details"), ["1"]);
 }
+
+#[tokio::test]
+async fn garmin_s_exercise_list_is_read_once_a_week() {
+    let world = World::new(TODAY, days(TODAY, 1));
+    let mut home = Home::new();
+    home.sync(&world).await;
+    assert_eq!(home.items("exercise_catalog"), ["garmin"]);
+    let catalog_asks =
+        |asked: Vec<Ask>| asked.iter().filter(|a| **a == Ask::ExerciseCatalog).count();
+    assert_eq!(catalog_asks(world.asked()), 1);
+    home.wait(24);
+    home.sync(&world).await;
+    assert_eq!(catalog_asks(world.asked()), 0);
+    home.wait(24 * 7);
+    home.sync(&world).await;
+    assert_eq!(catalog_asks(world.asked()), 1);
+}

@@ -18,6 +18,8 @@ const PAGE: u32 = 100;
 const MOST_PAGES: u32 = 1_000;
 /// What changes rarely is asked for about once a day.
 const DAILY: SignedDuration = SignedDuration::from_hours(20);
+/// Garmin's exercise list changes a few times a year.
+const WEEKLY: SignedDuration = SignedDuration::from_hours(24 * 7);
 /// The most weeks Garmin's weekly totals cover in one read.
 const WEEKS: u32 = 52;
 /// Looking for data older than the oldest known: stop after this many years
@@ -33,6 +35,9 @@ pub enum GarminAsk {
     Devices,
     /// Heart-rate zones per sport.
     HrZones,
+    /// Garmin's exercise list: two public files, as connectstack reads
+    /// them. No account data.
+    ExerciseCatalog,
     /// Step totals for the 52 weeks up to a day; weeks without data
     /// are left out.
     WeeklySteps(Date),
@@ -91,6 +96,10 @@ impl Garmin for Client {
             Ask::HrZones => many(
                 self.hr_zones().await?,
                 connectstack::training::HrZones::into_object,
+            ),
+            Ask::ExerciseCatalog => Content::Json(
+                serde_json::to_value(self.exercises().await?)
+                    .map_err(|err| ReadError::Failed(err.to_string()))?,
             ),
             // No method in connectstack for the next three yet.
             Ask::WeeklySteps(end) => {
@@ -225,6 +234,10 @@ async fn everything(
         if run.older_than(kind, "self", DAILY)? {
             run.ask(kind, "self", garmin.read(ask)).await?;
         }
+    }
+    if run.older_than("exercise_catalog", "garmin", WEEKLY)? {
+        let read = garmin.read(GarminAsk::ExerciseCatalog);
+        run.ask("exercise_catalog", "garmin", read).await?;
     }
     let activities = activities(garmin, run).await?;
     let wellness = first_wellness_day(garmin, run).await?;

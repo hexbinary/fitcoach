@@ -15,6 +15,7 @@ mod records;
 mod sport;
 mod strength;
 
+pub use garmin::suggestions as garmin_suggestions;
 pub use records::{Activity, Day, Issue, Raw, RawItem, Recording, Records, Sleep, WeighIn};
 pub use sport::Sport;
 pub use strength::{

@@ -360,3 +360,117 @@ fn forgetting_shows_first_then_deletes_for_good() {
             .contains("--item needs --kind")
     );
 }
+
+/// The S1 eval: a synthetic month of plans, logs and watch recordings.
+/// Strength on Mondays and Thursdays with the watch running; physio on
+/// Tuesdays and Saturdays without it; a Friday lift on the watch that was
+/// never logged. Two rebuilds give the same records, and every set is
+/// accounted for.
+#[test]
+fn a_synthetic_month_is_rebuilt_the_same_and_loses_no_set() {
+    let athlete = Athlete::new();
+    athlete.catalog();
+    let landing = athlete.files.join("landing");
+    let put = |kind: &str, item: &str, value: &Value| {
+        let dir = landing.join(kind).join(item);
+        std::fs::create_dir_all(&dir).unwrap();
+        let bytes = zstd::bulk::compress(value.to_string().as_bytes(), 3).unwrap();
+        std::fs::write(dir.join("2030-03-01T00-00-00.000Z.json.zst"), bytes).unwrap();
+    };
+    let lift = |day: u32| {
+        json!({
+            "activityName": "Strength",
+            "activityTypeDTO": { "typeKey": "strength_training" },
+            "summaryDTO": {
+                "startTimeGMT": format!("2030-01-{day:02}T18:00:00.0"),
+                "startTimeLocal": format!("2030-01-{day:02}T11:00:00.0"),
+                "duration": 2700, "averageHR": 105.0, "maxHR": 140.0,
+            }
+        })
+    };
+    // 2030-01-07 is a Monday.
+    let mondays_thursdays: Vec<u32> = (0..4).flat_map(|w| [7 + 7 * w, 10 + 7 * w]).collect();
+    let fridays: Vec<u32> = (0..3).map(|w| 11 + 7 * w).collect();
+    for day in mondays_thursdays.iter().chain(&fridays) {
+        put("garmin/activity", &day.to_string(), &lift(*day));
+    }
+    for day in &fridays {
+        put(
+            "garmin/exercise_sets",
+            &day.to_string(),
+            &json!({ "exerciseSets": [
+                { "setType": "ACTIVE", "exercises": [{ "category": "BENCH_PRESS", "name": "DUMBBELL_BENCH_PRESS" }],
+                  "repetitionCount": 8, "weight": 18144.0, "startTime": format!("2030-01-{day:02}T18:05:00.0") },
+                { "setType": "REST", "exercises": [], "startTime": format!("2030-01-{day:02}T18:06:00.0") },
+                { "setType": "ACTIVE", "exercises": [{ "category": "BENCH_PRESS", "name": "DUMBBELL_BENCH_PRESS" }],
+                  "repetitionCount": 8, "weight": 18144.0, "startTime": format!("2030-01-{day:02}T18:08:00.0") },
+            ]}),
+        );
+    }
+    out(&athlete.run(&["import-v2", landing.to_str().unwrap()]));
+
+    let mut logged_sets = 0;
+    for day in &mondays_thursdays {
+        let plan = json!({
+            "format": 1, "by": "claude", "date": format!("2030-01-{day:02}"), "name": "Upper",
+            "exercises": [{ "exercise": "bench", "sets": 3, "reps": 10, "weight": 40.0, "unit": "lb" }],
+        });
+        let plan_id = out(&athlete.with(&["plan-session"], &plan))["id"].clone();
+        let sets: Vec<Value> = [5, 9, 13]
+            .iter()
+            .map(|m| json!({ "at": format!("2030-01-{day:02}T18:{m:02}:00Z"), "weight": 40.0, "unit": "lb", "reps": 10, "rir": 2 }))
+            .collect();
+        logged_sets += sets.len();
+        let done = json!({
+            "format": 1, "by": "athlete", "utc_offset_s": -25200, "planned": plan_id,
+            "exercises": [{ "exercise": "bench", "sets": sets }],
+        });
+        out(&athlete.with(&["log"], &done));
+    }
+    for week in 0..4 {
+        for day in [5 + 7 * week, 8 + 7 * week] {
+            let sets: Vec<Value> = ["left", "right"]
+                .iter()
+                .map(|side| json!({ "at": format!("2030-01-{day:02}T15:00:00Z"), "side": side, "hold_s": 20 }))
+                .collect();
+            logged_sets += sets.len();
+            let session = json!({
+                "format": 1, "by": "athlete", "kind": "physio", "utc_offset_s": -25200,
+                "exercises": [{ "exercise": "side-plank", "sets": sets }],
+            });
+            out(&athlete.with(&["log"], &session));
+        }
+    }
+
+    let first = out(&athlete.run(&["rebuild"]));
+    let second = out(&athlete.run(&["rebuild"]));
+    assert_eq!(first, second);
+    let watch_sets = 2 * fridays.len();
+    assert_eq!(first["strength_sets"], logged_sets + watch_sets);
+    assert_eq!(
+        first["strength_sessions"],
+        mondays_thursdays.len() + 8 + fridays.len()
+    );
+    assert_eq!(first["planned_sessions"], mondays_thursdays.len());
+    assert_eq!(first["issues"], 0);
+
+    let all = out(&athlete.run(&["strength", "--limit", "100"]));
+    let sessions = all["sessions"].as_array().unwrap();
+    let joined = sessions
+        .iter()
+        .filter(|s| s["joined"] == "same time")
+        .count();
+    let watch = sessions.iter().filter(|s| s["source"] == "watch").count();
+    let alone = sessions
+        .iter()
+        .filter(|s| s["kind"] == "physio" && s["activity"].is_null())
+        .count();
+    assert_eq!(
+        (joined, watch, alone),
+        (mondays_thursdays.len(), fridays.len(), 8)
+    );
+    // The watch's bench press reads as the catalog's.
+    let friday = sessions.iter().find(|s| s["source"] == "watch").unwrap();
+    assert_eq!(friday["exercises"][0]["exercise"], "bench");
+    assert_eq!(friday["exercises"][0]["sets"][0], "18.1 kg × 8");
+}

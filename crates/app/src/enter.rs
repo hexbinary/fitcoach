@@ -141,7 +141,8 @@ pub(crate) fn enter(folder: &DataFolder, entry: Entry<'_>) -> Result<Value, AppE
     })?;
     drop(records);
     let (rebuilt, _) = rebuild::rebuild(folder, &raw)?;
-    Ok(json!({
+    let suggested = suggestions(&raw, entry.kind, &entry.value)?;
+    let mut answer = json!({
         "kind": entry.kind,
         "id": id,
         "outcome": outcome,
@@ -152,7 +153,32 @@ pub(crate) fn enter(folder: &DataFolder, entry: Entry<'_>) -> Result<Value, AppE
             "strength_sessions": rebuilt["strength_sessions"],
             "issues": rebuilt["issues"],
         },
-    }))
+    });
+    if !suggested.is_empty() {
+        answer["garmin_suggestions"] = json!(suggested);
+    }
+    Ok(answer)
+}
+
+/// For an exercise without a Garmin id: the closest names in Garmin's
+/// exercise list, if a sync has read it.
+fn suggestions(raw: &RawStore, item_kind: &str, value: &Value) -> Result<Vec<Value>, AppError> {
+    if item_kind != kind::EXERCISE || value["ids"].get("garmin").is_some() {
+        return Ok(Vec::new());
+    }
+    let Some(name) = value["name"].as_str() else {
+        return Ok(Vec::new());
+    };
+    let Some(latest) = raw.latest(Source::Garmin, "exercise_catalog", "garmin")? else {
+        return Ok(Vec::new());
+    };
+    let Content::Json(catalog) = latest.content else {
+        return Ok(Vec::new());
+    };
+    Ok(fitcoach_core::garmin_suggestions(name, &catalog, 5)
+        .into_iter()
+        .map(|(id, shown)| json!({ "garmin": id, "name": shown }))
+        .collect())
 }
 
 /// The latest version of an item, changed by `change`, entered again
