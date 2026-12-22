@@ -1,6 +1,6 @@
 # The plan
 
-Draft of 2026-12-14, for discussion. What makes this an effective coach, and the order to build it in. [modules.md](modules.md) is the parts list; this document decides which parts matter and when.
+Draft of 2026-12-14, for discussion; strength moved earlier on 2026-12-22. What makes this an effective coach, and the order to build it in. [modules.md](modules.md) is the parts list; this document decides which parts matter and when.
 
 ## The idea
 
@@ -133,16 +133,23 @@ The test: **would we need this whatever the loop looks like?** Everything on the
 | Documents: storage and text extraction | Which facts are taken from each document |
 | Knowledge base: add, search, cite | Findings |
 | Read-only tools for Claude | Tools that change the plan |
+| Exercise catalog, strength and physio logs, the logging screen | Progression beyond a labelled default |
+| The server and the phone app around logging | The phone app's daily screens and messages |
 
 ### Build track
 Each step is small, tested, and used by an eval or the learn track before the next one grows.
+
+**Strength comes before analytics** (2026-12-22). A watch records little of a lift: an earlier coach's watch-only months gave sets mostly without exercise or weight, and its phone logger gave complete ones. Strength is half of what this coach is for, and without logging there is no strength data for the replay or the method to use. So steps S1 to S3 come before B3b.
 
 | Step | What | Checked by |
 |---|---|---|
 | **B1 · Storage and import** | Workspace, raw store, import of raw Garmin and Peloton files already downloaded | Importing twice changes nothing; every file accounted for |
 | **B2 · Live sync** | Both sources, backfill, sync health. Peloton is here from the start because its rides may not exist in Garmin | Data evals |
 | **B3a · Clean records** | What happened: one record per activity whatever recorded it, days, weigh-ins, doubtful values flagged ([ADR-0003](adr/0003-clean-records.md)) | Data evals; two rebuilds give the same |
-| **B3b · Analytics** | What it adds up to: the athlete's dated thresholds (such as max HR, which zones and load depend on), samples, heart-rate zones, training load, time by sport | Data evals, published worked examples |
+| **S1 · Strength records** | The exercise catalog; strength and physio logs as original data, joined to the watch's recording by the sets' times ([ADR-0004](adr/0004-entered-data.md)); planned sessions written by a validated command | Rebuild evals; join tests, including the earlier coach's wrong-day case |
+| **S2 · Logging on the phone** | `fitcoach serve` over Tailscale ([ADR-0005](adr/0005-server.md)) and the iPhone app's logging screen ([ADR-0006](adr/0006-iphone-app.md)): filled in from the plan, one tap per set, timers, drafts, works offline | Real sessions logged in the gym; a log sent twice is stored once |
+| **S3 · Strength history** | History per exercise and a suggested next weight, from the earlier coach's rule, labelled as a default with its source. Laptop pages to read it | Worked examples; the replay |
+| **B3b · Analytics** | Only what a consumer needs (the weekly review, the scenarios, the replay): dated thresholds, time and count by sport per week, heart-rate zones, per-sample load, gaps and returns, and recovery against the athlete's own baseline with its coverage. ATL/CTL/TSB and per-sport metrics wait until something uses them | Data evals, published worked examples |
 | **B4 · Documents and knowledge base** | Store, extract text, add, search, cite. The coaching method is its first content | Search evals |
 | **B5 · Read-only tools for Claude** | A small set over MCP and the CLI: recent training, recovery, one activity, trends, search | Coach evals |
 
@@ -157,12 +164,12 @@ Each step is small, tested, and used by an eval or the learn track before the ne
 The replay shows what happened under an earlier coach, not what would have happened under this one. The trial is short and has one athlete: it can show that the loop is pleasant to use, not that it improves fitness. Anything personal from this track stays out of this repository.
 
 ### Where they meet · The loop
-With the tools working and the trial done, design and build Athlete, Goal, Plan, Session and modes; the phone page; check-ins; and the messages. Only what is costly to reverse is fixed up front. The rest starts as a default the athlete can change.
+With the tools working and the trial done, design and build Athlete, Goal, Plan, Session and modes; the phone app's daily screens; check-ins; and the messages. Only what is costly to reverse is fixed up front. The rest starts as a default the athlete can change.
 
 **Done when:** it runs two weeks without a laptop ritual, and pausing and returning both work.
 
 ### After the loop
-1. **Strength:** exercise catalog, workout builder, set logging on the phone, progression, physio. **The earlier coach can be retired here.**
+1. **Strength:** workout builder and progression rules from the coaching method, on top of S1 to S3. **The earlier coach can be retired here.**
 2. **Deeper analysis:** Peloton class checks and targets, effort-based next to heart-rate load, progress towards each goal.
 3. **Learning:** findings, and confirmed facts from documents.
 4. **Reach:** sending workouts to the watch and classes to Peloton, full dashboard, Claude's phone app as a surface, installer and guide for other people.
@@ -214,7 +221,7 @@ These become coach evals as soon as the read-only tools exist, and end-to-end te
 - A single readiness score that looks more certain than it is.
 - A built-in model, agent loop or router.
 - Diagnosis, or managing medical care beyond what training needs.
-- A native desktop app.
+- A native desktop app. The laptop uses pages in the browser; only the phone app is native.
 
 ## Risks
 
@@ -223,5 +230,5 @@ These become coach evals as soon as the read-only tools exist, and end-to-end te
 | Garmin's or Peloton's private API breaks | Check-ins keep the loop running without it; sync health is always visible |
 | Messages become nagging | A daily limit, quiet hours, and backing off when ignored |
 | Return ramps and limits are guesses | Each rule lists its source and how strong it is; the athlete can change it |
-| The phone can't reach a home computer safely | Tested with a small experiment before the loop is designed |
+| The phone can't reach a home computer safely | Tested by S2, the logging screen, before the loop is designed |
 | Scope grows again | Only what any coach would need is built early, and each piece is used before it grows |
