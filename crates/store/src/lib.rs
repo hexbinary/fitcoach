@@ -14,6 +14,6 @@ pub use folder::{DataFolder, FolderError};
 pub use lists::{ActivityRow, DayRow, Listed, Range};
 pub use raw::{
     Batch, Content, Counts, Fetch, Fetched, Problem, RawError, RawStore, Recorded, Source,
-    SourceCounts, Verified,
+    SourceCounts, Upgraded, Verified,
 };
 pub use records::{Built, Rebuild, RecordError, RecordReader, RecordStore};

@@ -87,6 +87,15 @@ enum Command {
     Rebuild,
     /// Check that the original data is complete and undamaged.
     Verify,
+    /// Bring the original data's file up to this version of fitcoach. A
+    /// checked backup is written first, and nothing changes if any count
+    /// differs.
+    Upgrade {
+        /// Where the backup goes: an existing folder. Otherwise `backups` in
+        /// the data folder.
+        #[arg(long)]
+        backup_to: Option<PathBuf>,
+    },
     /// Write a complete, checked copy of the original data.
     Backup {
         /// An existing folder, best on another disk. Otherwise `backups` in
@@ -108,7 +117,7 @@ const STOPPED_EARLY: u8 = 5;
 type Outcome = (Value, u8);
 
 fn source(name: &str) -> Result<Source, String> {
-    let found = Source::ALL.into_iter().find(|s| s.name() == name);
+    let found = Source::SYNCED.into_iter().find(|s| s.name() == name);
     found.ok_or_else(|| "it is garmin or peloton".to_owned())
 }
 
@@ -170,6 +179,7 @@ fn run(command: Command) -> Result<Outcome, AppError> {
         }
         Command::Verify => Ok(checked(&existing(&folder)?.verify()?, None)),
         Command::Backup { to } => backup(&folder, to),
+        Command::Upgrade { backup_to } => upgrade(&folder, backup_to),
     }
 }
 
@@ -187,7 +197,7 @@ fn status(folder: &DataFolder) -> Result<Outcome, AppError> {
                     (s.source, about)
                 })
                 .collect();
-            json!({ "contents": counts.contents, "sources": sources })
+            json!({ "version": raw.version(), "contents": counts.contents, "sources": sources })
         }
     };
     Ok((
@@ -200,6 +210,32 @@ fn status(folder: &DataFolder) -> Result<Outcome, AppError> {
             "last_sync": sync::last(folder),
         }),
         0,
+    ))
+}
+
+fn upgrade(folder: &DataFolder, to: Option<PathBuf>) -> Result<Outcome, AppError> {
+    existing(folder)?;
+    let mut raw = RawStore::open(folder)?;
+    let from = raw.version();
+    if from == 2 {
+        return Ok((json!({ "from": from, "to": from, "changed": false }), 0));
+    }
+    let (backed_up, code) = backup(folder, to)?;
+    if code != 0 {
+        return Ok((json!({ "changed": false, "backup": backed_up }), code));
+    }
+    let upgraded = raw.upgrade()?;
+    let (verified, code) = checked(&raw.verify()?, None);
+    Ok((
+        json!({
+            "from": upgraded.from,
+            "to": upgraded.to,
+            "changed": true,
+            "fetches": upgraded.fetches,
+            "backup": backed_up["file"],
+            "verified": verified,
+        }),
+        code,
     ))
 }
 

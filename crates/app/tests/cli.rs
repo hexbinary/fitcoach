@@ -183,6 +183,29 @@ fn data_can_be_verified_and_backed_up() {
 
 /// No login to use: the command's own folders are empty ones.
 #[test]
+fn a_current_store_needs_no_upgrade() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().join("data");
+    assert_eq!(fitcoach(&home, &["upgrade"]).status.code(), Some(2));
+    let from = v2_folder(tmp.path());
+    assert!(
+        fitcoach(&home, &["import-v2", from.to_str().unwrap()])
+            .status
+            .success()
+    );
+    let out = fitcoach(&home, &["upgrade"]);
+    assert!(out.status.success());
+    assert_eq!(
+        json(&out.stdout),
+        serde_json::json!({ "from": 2, "to": 2, "changed": false })
+    );
+    assert_eq!(
+        json(&fitcoach(&home, &["status"]).stdout)["raw"]["version"],
+        2
+    );
+}
+
+#[test]
 fn a_sync_without_a_login_says_who_has_to_do_what() {
     let tmp = tempfile::tempdir().unwrap();
     let home = tmp.path().join("data");

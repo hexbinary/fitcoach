@@ -60,7 +60,9 @@ impl From<FolderError> for AppError {
 impl From<RawError> for AppError {
     fn from(err: RawError) -> Self {
         match err {
-            RawError::BackupExists(_) | RawError::Newer { .. } => Self::invalid(err.to_string()),
+            RawError::BackupExists(_) | RawError::Newer { .. } | RawError::NeedsUpgrade { .. } => {
+                Self::invalid(err.to_string())
+            }
             _ => Self::internal(err.to_string()),
         }
     }

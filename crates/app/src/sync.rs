@@ -96,6 +96,7 @@ async fn one(
             }
             Err(err) => Err(err),
         },
+        Source::Entered => return Err(AppError::invalid("entered data is not synced")),
     };
     let (mut value, went) = match report {
         Ok(report) => told(source, &report),
@@ -126,6 +127,7 @@ fn told(source: Source, report: &Report) -> (Value, Went) {
             let command = match source {
                 Source::Garmin => "connectstack",
                 Source::Peloton => "spinstack",
+                Source::Entered => "fitcoach",
             };
             value["message"] = format!("a person runs `{command} auth login`").into();
             Went::NeedsLogin
@@ -177,7 +179,7 @@ fn remember(folder: &DataFolder, source: Source, result: &Value) -> Result<(), A
 
 /// How the last sync of each source ended; `null` if there was none.
 pub(crate) fn last(folder: &DataFolder) -> Value {
-    let results = Source::ALL.into_iter().map(|source| {
+    let results = Source::SYNCED.into_iter().map(|source| {
         let result = match std::fs::read(result_file(folder, source)) {
             Ok(bytes) => serde_json::from_slice(&bytes)
                 .unwrap_or_else(|_| json!({ "outcome": "unknown", "message": "unreadable" })),

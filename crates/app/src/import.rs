@@ -47,7 +47,7 @@ pub(crate) fn v2(raw: &mut RawStore, from: &Path) -> Result<(Value, bool), AppEr
     let mut skipped = Vec::new();
     for entry in sorted(from).map_err(|err| unreadable(from, &err))? {
         let name = entry.file_name();
-        match Source::ALL.into_iter().find(|s| name == s.name()) {
+        match Source::SYNCED.into_iter().find(|s| name == s.name()) {
             Some(source) => sources.push((source, entry)),
             None => skipped.push(name.to_string_lossy().into_owned()),
         }

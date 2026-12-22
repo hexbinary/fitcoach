@@ -13,7 +13,8 @@ use crate::DataFolder;
 
 const FILE: &str = "raw.db";
 /// Raised when the tables change; an older program refuses a newer file.
-const VERSION: i64 = 1;
+/// Version 1 had no entered data and no record of what was forgotten.
+const VERSION: i64 = 2;
 const ZSTD_LEVEL: i32 = 9;
 
 const SCHEMA: &str = "
@@ -26,24 +27,66 @@ create table payload (
 
 create table fetch (
     id         integer primary key,
-    source     text not null check (source in ('garmin', 'peloton')),
+    source     text not null check (source in ('garmin', 'peloton', 'entered')),
     kind       text not null check (kind <> ''),
     item       text not null check (item <> ''),
     fetched_at text not null check (length(fetched_at) = 24),
     hash       blob not null references payload (hash),
     unique (source, kind, item, fetched_at)
 ) strict;
+";
 
+/// The index and guards on `fetch`, made again when version 1 is upgraded.
+const FETCH_GUARDS: &str = "
 create index fetch_hash on fetch (hash);
 
-create trigger payload_no_update before update on payload
-    begin select raise(abort, 'the raw store is append-only'); end;
-create trigger payload_no_delete before delete on payload
-    begin select raise(abort, 'the raw store is append-only'); end;
 create trigger fetch_no_update before update on fetch
     begin select raise(abort, 'the raw store is append-only'); end;
 create trigger fetch_no_delete before delete on fetch
     begin select raise(abort, 'the raw store is append-only'); end;
+";
+
+/// Guards on `payload`; version 1 already has them.
+const PAYLOAD_GUARDS: &str = "
+create trigger payload_no_update before update on payload
+    begin select raise(abort, 'the raw store is append-only'); end;
+create trigger payload_no_delete before delete on payload
+    begin select raise(abort, 'the raw store is append-only'); end;
+";
+
+/// What was deleted on purpose (ADR-0007 §5): never the content itself.
+const FORGOTTEN: &str = "
+create table forgotten (
+    id           integer primary key,
+    source       text not null,
+    kind         text not null,
+    item         text not null,
+    hash         blob check (hash is null or length(hash) = 32),
+    forgotten_at text not null check (length(forgotten_at) = 24),
+    reason       text not null check (reason <> '')
+) strict;
+create index forgotten_item on forgotten (source, kind, item);
+
+create trigger forgotten_no_update before update on forgotten
+    begin select raise(abort, 'the record of what was forgotten is append-only'); end;
+create trigger forgotten_no_delete before delete on forgotten
+    begin select raise(abort, 'the record of what was forgotten is append-only'); end;
+";
+
+/// Version 1's `fetch` refuses the source `entered`, and a check can't be
+/// changed in place: the table is copied into one that allows it.
+const FETCH_V1_TO_V2: &str = "
+create table fetch_v2 (
+    id         integer primary key,
+    source     text not null check (source in ('garmin', 'peloton', 'entered')),
+    kind       text not null check (kind <> ''),
+    item       text not null check (item <> ''),
+    fetched_at text not null check (length(fetched_at) = 24),
+    hash       blob not null references payload (hash),
+    unique (source, kind, item, fetched_at)
+) strict;
+insert into fetch_v2 (id, source, kind, item, fetched_at, hash)
+    select id, source, kind, item, fetched_at, hash from fetch order by id;
 ";
 
 /// What went wrong in the raw store. Messages name items, never contents.
@@ -71,6 +114,20 @@ pub enum RawError {
     /// Fetch times are kept as years 0 to 9999.
     #[error("{0} has a fetch time out of range")]
     Time(String),
+    /// Version 1 of the store cannot hold entered data.
+    #[error("the raw store has version {found} and needs an upgrade first: run `fitcoach upgrade`")]
+    NeedsUpgrade {
+        /// The file's version.
+        found: i64,
+    },
+    /// Copying `fetch` during an upgrade lost or added rows.
+    #[error("the upgrade was stopped: {before} fetches before, {after} after")]
+    UpgradeMismatch {
+        /// Rows before.
+        before: u64,
+        /// Rows after.
+        after: u64,
+    },
     /// A backup never replaces a file.
     #[error("{} already exists", .0.display())]
     BackupExists(PathBuf),
@@ -83,11 +140,16 @@ pub enum Source {
     Garmin,
     /// Peloton.
     Peloton,
+    /// What a person entered through fitcoach (ADR-0004).
+    Entered,
 }
 
 impl Source {
     /// Every source there is.
-    pub const ALL: [Self; 2] = [Self::Garmin, Self::Peloton];
+    pub const ALL: [Self; 3] = [Self::Garmin, Self::Peloton, Self::Entered];
+
+    /// The sources a sync reads from.
+    pub const SYNCED: [Self; 2] = [Self::Garmin, Self::Peloton];
 
     /// The name used in the store.
     #[must_use]
@@ -95,6 +157,7 @@ impl Source {
         match self {
             Self::Garmin => "garmin",
             Self::Peloton => "peloton",
+            Self::Entered => "entered",
         }
     }
 }
@@ -250,10 +313,22 @@ pub struct Verified {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Problem(pub String);
 
+/// What [`RawStore::upgrade`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Upgraded {
+    /// The version before.
+    pub from: i64,
+    /// The version now.
+    pub to: i64,
+    /// Fetches carried over, all of them.
+    pub fetches: u64,
+}
+
 /// The store of original data in a data folder.
 #[derive(Debug)]
 pub struct RawStore {
     db: Connection,
+    version: i64,
 }
 
 impl RawStore {
@@ -274,6 +349,9 @@ impl RawStore {
         let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         if version(&tx)? == 0 {
             tx.execute_batch(SCHEMA)?;
+            tx.execute_batch(FETCH_GUARDS)?;
+            tx.execute_batch(PAYLOAD_GUARDS)?;
+            tx.execute_batch(FORGOTTEN)?;
             tx.pragma_update(None, "user_version", VERSION)?;
         }
         tx.commit()?;
@@ -307,7 +385,81 @@ impl RawStore {
         if found > VERSION {
             return Err(RawError::Newer { found });
         }
-        Ok(Self { db })
+        Ok(Self { db, version: found })
+    }
+
+    /// The file's version. Version 1 works for Garmin and Peloton data, but
+    /// needs [`RawStore::upgrade`] before anything entered can be kept.
+    #[must_use]
+    pub const fn version(&self) -> i64 {
+        self.version
+    }
+
+    /// Brings a version 1 store to this version, in one transaction: `fetch`
+    /// is copied into a table that also allows entered data, and the record
+    /// of what was forgotten is added. Nothing is changed if any count
+    /// differs. Take a backup first.
+    ///
+    /// # Errors
+    ///
+    /// If the database refuses, or the copy does not match.
+    pub fn upgrade(&mut self) -> Result<Upgraded, RawError> {
+        let from = self.version;
+        let count = |db: &Connection, table: &str| -> Result<u64, RawError> {
+            Ok(
+                db.query_row(&format!("select count(*) from {table}"), [], |row| {
+                    row.get(0)
+                })?,
+            )
+        };
+        if from == VERSION {
+            let fetches = count(&self.db, "fetch")?;
+            return Ok(Upgraded {
+                from,
+                to: VERSION,
+                fetches,
+            });
+        }
+        let tx = self
+            .db
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let before = count(&tx, "fetch")?;
+        tx.execute_batch(FETCH_V1_TO_V2)?;
+        let copied = count(&tx, "fetch_v2")?;
+        let same: bool = tx.query_row(
+            "select not exists (
+                 select id, source, kind, item, fetched_at, hash from fetch
+                 except
+                 select id, source, kind, item, fetched_at, hash from fetch_v2
+             )",
+            [],
+            |row| row.get(0),
+        )?;
+        if copied != before || !same {
+            return Err(RawError::UpgradeMismatch {
+                before,
+                after: copied,
+            });
+        }
+        // Dropping a table fires no delete triggers; they go with it.
+        tx.execute_batch(
+            "drop table fetch;
+             alter table fetch_v2 rename to fetch;",
+        )?;
+        tx.execute_batch(FETCH_GUARDS)?;
+        tx.execute_batch(FORGOTTEN)?;
+        let after = count(&tx, "fetch")?;
+        if after != before || tx.prepare("pragma foreign_key_check")?.exists([])? {
+            return Err(RawError::UpgradeMismatch { before, after });
+        }
+        tx.pragma_update(None, "user_version", VERSION)?;
+        tx.commit()?;
+        self.version = VERSION;
+        Ok(Upgraded {
+            from,
+            to: VERSION,
+            fetches: after,
+        })
     }
 
     /// Starts a batch: everything recorded in it is kept, or nothing.
@@ -317,6 +469,7 @@ impl RawStore {
     /// If the database refuses.
     pub fn batch(&mut self) -> Result<Batch<'_>, RawError> {
         Ok(Batch {
+            version: self.version,
             tx: self
                 .db
                 .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?,
@@ -587,6 +740,7 @@ impl RawStore {
 #[derive(Debug)]
 pub struct Batch<'a> {
     tx: Transaction<'a>,
+    version: i64,
 }
 
 impl Batch<'_> {
@@ -595,8 +749,14 @@ impl Batch<'_> {
     /// # Errors
     ///
     /// [`RawError::Conflict`] if this fetch is already recorded with another
-    /// content. The batch can go on after it.
+    /// content. The batch can go on after it. [`RawError::NeedsUpgrade`] for
+    /// entered data in a version 1 store.
     pub fn record(&self, fetch: Fetch<'_>, content: &Content) -> Result<Recorded, RawError> {
+        if fetch.source == Source::Entered && self.version < 2 {
+            return Err(RawError::NeedsUpgrade {
+                found: self.version,
+            });
+        }
         let at = stamp(fetch.at).ok_or_else(|| RawError::Time(fetch.label()))?;
         let bytes = content.bytes();
         let hash = Sha256::digest(&bytes);
@@ -933,12 +1093,172 @@ mod tests {
     fn a_newer_store_is_refused() {
         let home = home();
         let raw = RawStore::open(&home.folder).unwrap();
-        raw.db.pragma_update(None, "user_version", 2).unwrap();
+        raw.db.pragma_update(None, "user_version", 3).unwrap();
         drop(raw);
         assert!(matches!(
             RawStore::open(&home.folder),
-            Err(RawError::Newer { found: 2 })
+            Err(RawError::Newer { found: 3 })
         ));
+    }
+
+    /// Version 1's tables, exactly as that version made them.
+    const V1: &str = "
+        create table payload (
+            hash   blob    primary key check (length(hash) = 32),
+            format text    not null check (format in ('json', 'fit')),
+            size   integer not null check (size >= 0),
+            body   blob    not null
+        ) strict;
+        create table fetch (
+            id         integer primary key,
+            source     text not null check (source in ('garmin', 'peloton')),
+            kind       text not null check (kind <> ''),
+            item       text not null check (item <> ''),
+            fetched_at text not null check (length(fetched_at) = 24),
+            hash       blob not null references payload (hash),
+            unique (source, kind, item, fetched_at)
+        ) strict;
+        create index fetch_hash on fetch (hash);
+        create trigger payload_no_update before update on payload
+            begin select raise(abort, 'the raw store is append-only'); end;
+        create trigger payload_no_delete before delete on payload
+            begin select raise(abort, 'the raw store is append-only'); end;
+        create trigger fetch_no_update before update on fetch
+            begin select raise(abort, 'the raw store is append-only'); end;
+        create trigger fetch_no_delete before delete on fetch
+            begin select raise(abort, 'the raw store is append-only'); end;
+        pragma user_version = 1;
+    ";
+
+    fn entered(at: &str) -> Fetch<'static> {
+        Fetch {
+            source: Source::Entered,
+            kind: "strength_log",
+            item: "log-1",
+            at: at.parse().unwrap(),
+        }
+    }
+
+    /// A version 1 store with two fetches of one content and a FIT file.
+    fn version_1(home: &Home) -> RawStore {
+        home.folder.create().unwrap();
+        let db = Connection::open(home.folder.path().join(FILE)).unwrap();
+        db.execute_batch(V1).unwrap();
+        drop(db);
+        let mut raw = RawStore::open(&home.folder).unwrap();
+        assert_eq!(raw.version(), 1);
+        raw.record(sleep(MORNING), &Content::Json(json!({"score": 80})))
+            .unwrap();
+        raw.record(sleep(NOON), &Content::Json(json!({"score": 80})))
+            .unwrap();
+        let file = Fetch {
+            kind: "activity_fit",
+            item: "1",
+            ..sleep(NOON)
+        };
+        raw.record(file, &Content::Fit(vec![14, 0, 255, 0]))
+            .unwrap();
+        raw
+    }
+
+    #[test]
+    fn a_new_store_takes_entered_data_at_once() {
+        let home = home();
+        let mut raw = RawStore::open(&home.folder).unwrap();
+        assert_eq!(raw.version(), VERSION);
+        let recorded = raw.record(entered(NOON), &Content::Json(json!({"format": 1})));
+        assert_eq!(recorded.unwrap(), Recorded::New);
+        assert_eq!(raw.counts().unwrap().sources[0].source, "entered");
+    }
+
+    #[test]
+    fn version_1_keeps_working_but_refuses_entered_data() {
+        let home = home();
+        let mut raw = version_1(&home);
+        let refused = raw.record(entered(NOON), &Content::Json(json!({"format": 1})));
+        assert!(matches!(refused, Err(RawError::NeedsUpgrade { found: 1 })));
+        let later = sleep("2030-01-03T07:00:00Z");
+        assert_eq!(
+            raw.record(later, &Content::Json(json!({"score": 70})))
+                .unwrap(),
+            Recorded::New
+        );
+    }
+
+    #[test]
+    fn an_upgrade_keeps_every_fetch_and_every_guard() {
+        let home = home();
+        let mut raw = version_1(&home);
+        let before = raw.counts().unwrap();
+        let upgraded = raw.upgrade().unwrap();
+        assert_eq!(
+            upgraded,
+            Upgraded {
+                from: 1,
+                to: 2,
+                fetches: 3
+            }
+        );
+        assert_eq!(raw.counts().unwrap(), before);
+        assert_eq!(raw.verify().unwrap().problems, []);
+        assert_eq!(
+            raw.latest(Source::Garmin, "sleep", "2030-01-02")
+                .unwrap()
+                .unwrap()
+                .at,
+            NOON.parse::<Timestamp>().unwrap()
+        );
+        raw.db
+            .execute(
+                "insert into forgotten (source, kind, item, forgotten_at, reason)
+                 values ('garmin', 'sleep', 'x', '2030-01-02T12:00:00.000Z', 'test')",
+                [],
+            )
+            .unwrap();
+        for sql in [
+            "update fetch set item = 'x'",
+            "delete from fetch",
+            "insert or replace into fetch select * from fetch",
+            "delete from payload",
+            "delete from forgotten",
+        ] {
+            let err = raw.db.execute(sql, []).unwrap_err().to_string();
+            assert!(err.contains("append-only"), "{sql}: {err}");
+        }
+        raw.record(entered(NOON), &Content::Json(json!({"format": 1})))
+            .unwrap();
+        drop(raw);
+        let again = RawStore::open(&home.folder).unwrap();
+        assert_eq!(again.version(), 2);
+        let index: bool = again
+            .db
+            .query_row(
+                "select exists (select 1 from sqlite_master where name = 'fetch_hash')",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(index);
+    }
+
+    #[test]
+    fn upgrading_again_changes_nothing() {
+        let home = home();
+        let mut raw = version_1(&home);
+        raw.upgrade().unwrap();
+        let second = raw.upgrade().unwrap();
+        assert_eq!((second.from, second.to, second.fetches), (2, 2, 3));
+    }
+
+    #[test]
+    fn a_backup_of_version_1_can_be_upgraded_on_its_own() {
+        let home = home();
+        let raw = version_1(&home);
+        let path = home.tmp.path().join("copy.db");
+        raw.backup(&path).unwrap();
+        let copy = RawStore::read_only(&path).unwrap();
+        assert_eq!(copy.version(), 1);
+        assert_eq!(copy.counts().unwrap(), raw.counts().unwrap());
     }
 
     #[test]
