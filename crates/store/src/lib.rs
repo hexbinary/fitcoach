@@ -7,13 +7,15 @@
 
 mod folder;
 mod lists;
+mod media;
 mod raw;
 mod records;
 
 pub use folder::{DataFolder, FolderError};
 pub use lists::{ActivityRow, DayRow, ExerciseRow, Listed, Range, SetRow, StrengthRow};
+pub use media::{MediaError, MediaStore, Stored};
 pub use raw::{
-    Batch, Content, Counts, Fetch, Fetched, Problem, RawError, RawStore, Recorded, Source,
-    SourceCounts, Upgraded, Verified,
+    Batch, Content, Counts, Fetch, Fetched, Forget, Forgot, Problem, RawError, RawStore, Recorded,
+    Source, SourceCounts, Upgraded, Verified,
 };
 pub use records::{Audit, Built, Rebuild, RecordError, RecordReader, RecordStore};

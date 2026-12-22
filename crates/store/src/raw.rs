@@ -269,6 +269,32 @@ pub enum Recorded {
     Repeat,
     /// This very fetch was already recorded. Nothing changed.
     Already,
+    /// The item was deleted on purpose, so it is not kept again
+    /// (ADR-0007 §5).
+    Forgotten,
+}
+
+/// What to delete on purpose: everything from one source, or one kind,
+/// or one item.
+#[derive(Debug, Clone, Copy)]
+pub struct Forget<'a> {
+    /// The source.
+    pub source: Source,
+    /// Only this kind.
+    pub kind: Option<&'a str>,
+    /// Only this item; needs a kind.
+    pub item: Option<&'a str>,
+}
+
+/// What [`RawStore::forget`] removes or removed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Forgot {
+    /// Fetches.
+    pub fetches: u64,
+    /// Distinct items, as `(kind, item)`.
+    pub items: Vec<(String, String)>,
+    /// Contents no other fetch used.
+    pub contents: u64,
 }
 
 /// A content, and when it was fetched.
@@ -460,6 +486,72 @@ impl RawStore {
             to: VERSION,
             fetches: after,
         })
+    }
+
+    /// What [`RawStore::forget`] would remove. Changes nothing.
+    ///
+    /// # Errors
+    ///
+    /// If the database refuses.
+    pub fn to_forget(&self, what: Forget<'_>) -> Result<Forgot, RawError> {
+        forgettable(&self.db, what)
+    }
+
+    /// Deletes on purpose, in one transaction: the matching fetches, the
+    /// contents nothing else uses, and a note in `forgotten` of what went,
+    /// never the content (ADR-0007 §5). The append-only guards are lifted
+    /// only inside it.
+    ///
+    /// # Errors
+    ///
+    /// [`RawError::NeedsUpgrade`] for a version 1 store, or if the database
+    /// refuses. Nothing changes then.
+    pub fn forget(
+        &mut self,
+        what: Forget<'_>,
+        at: Timestamp,
+        reason: &str,
+    ) -> Result<Forgot, RawError> {
+        if self.version < 2 {
+            return Err(RawError::NeedsUpgrade {
+                found: self.version,
+            });
+        }
+        let at = stamp(at).ok_or_else(|| RawError::Time("forgetting".to_owned()))?;
+        let tx = self
+            .db
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let forgot = forgettable(&tx, what)?;
+        let filter = "source = ?1 and (?2 is null or kind = ?2) and (?3 is null or item = ?3)";
+        let args = params![what.source.name(), what.kind, what.item];
+        tx.execute(
+            &format!(
+                "insert into forgotten (source, kind, item, hash, forgotten_at, reason)
+                 select distinct source, kind, item, hash, ?4, ?5 from fetch where {filter}"
+            ),
+            params![what.source.name(), what.kind, what.item, at, reason],
+        )?;
+        tx.execute_batch(
+            "create temp table gone as select distinct hash from fetch where 0;
+             drop trigger fetch_no_delete;
+             drop trigger payload_no_delete;",
+        )?;
+        tx.execute(
+            &format!("insert into temp.gone select distinct hash from fetch where {filter}"),
+            args,
+        )?;
+        tx.execute(&format!("delete from fetch where {filter}"), args)?;
+        tx.execute_batch(
+            "delete from payload where hash in (select hash from temp.gone)
+                 and hash not in (select hash from fetch);
+             drop table temp.gone;
+             create trigger fetch_no_delete before delete on fetch
+                 begin select raise(abort, 'the raw store is append-only'); end;
+             create trigger payload_no_delete before delete on payload
+                 begin select raise(abort, 'the raw store is append-only'); end;",
+        )?;
+        tx.commit()?;
+        Ok(forgot)
     }
 
     /// Starts a batch: everything recorded in it is kept, or nothing.
@@ -758,6 +850,21 @@ impl Batch<'_> {
             });
         }
         let at = stamp(fetch.at).ok_or_else(|| RawError::Time(fetch.label()))?;
+        if self.version >= 2 {
+            let forgotten: bool = self
+                .tx
+                .prepare_cached(
+                    "select exists (select 1 from forgotten
+                     where source = ?1 and kind = ?2 and item = ?3)",
+                )?
+                .query_row(
+                    params![fetch.source.name(), fetch.kind, fetch.item],
+                    |row| row.get(0),
+                )?;
+            if forgotten {
+                return Ok(Recorded::Forgotten);
+            }
+        }
         let bytes = content.bytes();
         let hash = Sha256::digest(&bytes);
         let hash = hash.as_slice();
@@ -855,6 +962,38 @@ impl Stored {
             _ => None,
         }
     }
+}
+
+/// What a [`Forget`] matches.
+fn forgettable(db: &Connection, what: Forget<'_>) -> Result<Forgot, RawError> {
+    let filter = "source = ?1 and (?2 is null or kind = ?2) and (?3 is null or item = ?3)";
+    let args = params![what.source.name(), what.kind, what.item];
+    let fetches = db.query_row(
+        &format!("select count(*) from fetch where {filter}"),
+        args,
+        |row| row.get(0),
+    )?;
+    let mut query = db.prepare(&format!(
+        "select distinct kind, item from fetch where {filter} order by kind, item"
+    ))?;
+    let items = query
+        .query_map(args, |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    let contents = db.query_row(
+        &format!(
+            "select count(distinct hash) from fetch f where {filter}
+             and not exists (select 1 from fetch o where o.hash = f.hash
+                 and not (o.source = ?1 and (?2 is null or o.kind = ?2)
+                          and (?3 is null or o.item = ?3)))"
+        ),
+        args,
+        |row| row.get(0),
+    )?;
+    Ok(Forgot {
+        fetches,
+        items,
+        contents,
+    })
 }
 
 fn version(db: &Connection) -> Result<i64, RawError> {
@@ -1259,6 +1398,95 @@ mod tests {
         let copy = RawStore::read_only(&path).unwrap();
         assert_eq!(copy.version(), 1);
         assert_eq!(copy.counts().unwrap(), raw.counts().unwrap());
+    }
+
+    #[test]
+    fn forgetting_removes_only_what_was_asked_and_keeps_a_note() {
+        let home = home();
+        let mut raw = RawStore::open(&home.folder).unwrap();
+        let shared = Content::Json(json!({"same": true}));
+        raw.record(entered(MORNING), &Content::Json(json!({"v": 1})))
+            .unwrap();
+        raw.record(entered(NOON), &shared).unwrap();
+        // Another item with the same content: that content must stay.
+        let other = Fetch {
+            item: "log-2",
+            ..entered(NOON)
+        };
+        raw.record(other, &shared).unwrap();
+        raw.record(sleep(NOON), &Content::Json(json!({"score": 80})))
+            .unwrap();
+        let what = Forget {
+            source: Source::Entered,
+            kind: Some("strength_log"),
+            item: Some("log-1"),
+        };
+        let preview = raw.to_forget(what).unwrap();
+        assert_eq!(
+            preview,
+            Forgot {
+                fetches: 2,
+                items: vec![("strength_log".to_owned(), "log-1".to_owned())],
+                contents: 1,
+            }
+        );
+        assert_eq!(raw.counts().unwrap().contents, 3);
+        let at = "2030-01-03T00:00:00Z".parse().unwrap();
+        assert_eq!(raw.forget(what, at, "entered by mistake").unwrap(), preview);
+        assert!(
+            raw.latest(Source::Entered, "strength_log", "log-1")
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            raw.latest(Source::Entered, "strength_log", "log-2")
+                .unwrap()
+                .is_some()
+        );
+        assert_eq!(raw.counts().unwrap().contents, 2);
+        assert_eq!(raw.verify().unwrap().problems, []);
+        let notes: u64 = raw
+            .db
+            .query_row(
+                "select count(*) from forgotten where reason = 'entered by mistake'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(notes, 2);
+        // The guards are back.
+        let err = raw
+            .db
+            .execute("delete from fetch", [])
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("append-only"), "{err}");
+        // Sent again, it is not kept.
+        assert_eq!(
+            raw.record(entered("2030-01-04T00:00:00Z"), &shared)
+                .unwrap(),
+            Recorded::Forgotten
+        );
+    }
+
+    #[test]
+    fn a_whole_source_can_be_forgotten_and_version_1_cannot() {
+        let home = home();
+        let mut raw = version_1(&home);
+        let what = Forget {
+            source: Source::Garmin,
+            kind: None,
+            item: None,
+        };
+        let at = "2030-01-03T00:00:00Z".parse().unwrap();
+        assert!(matches!(
+            raw.forget(what, at, "test"),
+            Err(RawError::NeedsUpgrade { found: 1 })
+        ));
+        raw.upgrade().unwrap();
+        let forgot = raw.forget(what, at, "leaving Garmin").unwrap();
+        assert_eq!((forgot.fetches, forgot.contents), (3, 2));
+        assert_eq!(raw.counts().unwrap().contents, 0);
     }
 
     #[test]

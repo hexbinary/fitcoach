@@ -26,6 +26,7 @@ struct Tally {
     new: u64,
     repeats: u64,
     already: u64,
+    forgotten: u64,
     refused: u64,
     named: Vec<Value>,
 }
@@ -69,6 +70,7 @@ pub(crate) fn v2(raw: &mut RawStore, from: &Path) -> Result<(Value, bool), AppEr
                         Ok(Recorded::New) => tally.new += 1,
                         Ok(Recorded::Repeat) => tally.repeats += 1,
                         Ok(Recorded::Already) => tally.already += 1,
+                        Ok(Recorded::Forgotten) => tally.forgotten += 1,
                         // The store itself failed: going on would only
                         // repeat the failure for every file.
                         Err(Refusal::Store(err)) => return Err(err.into()),
@@ -86,6 +88,7 @@ pub(crate) fn v2(raw: &mut RawStore, from: &Path) -> Result<(Value, bool), AppEr
             "new_contents": tally.new,
             "repeats": tally.repeats,
             "already_recorded": tally.already,
+            "forgotten_on_purpose": tally.forgotten,
             "refused": tally.refused,
             "refused_files": tally.named,
             "skipped_unopened": skipped,

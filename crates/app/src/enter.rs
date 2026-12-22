@@ -121,6 +121,12 @@ pub(crate) fn enter(folder: &DataFolder, entry: Entry<'_>) -> Result<Value, AppE
             Recorded::New => "new",
             Recorded::Repeat => "repeat",
             Recorded::Already => "unchanged",
+            Recorded::Forgotten => {
+                return Err(AppError::invalid(format!(
+                    "{} {id} was forgotten on purpose and is not kept again",
+                    entry.kind
+                )));
+            }
         }
     };
     let records = RecordStore::open(folder)?;

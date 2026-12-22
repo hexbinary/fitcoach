@@ -5,8 +5,10 @@
 
 mod enter;
 mod fail;
+mod forget;
 mod import;
 mod list;
+mod media;
 mod paths;
 mod rebuild;
 mod strength;
@@ -19,7 +21,7 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use fitcoach_api::{By, FORMAT, SETTINGS_ITEM, Unit, kind};
 use fitcoach_core::Sport;
-use fitcoach_store::{DataFolder, RawStore, Source, Verified};
+use fitcoach_store::{DataFolder, MediaStore, RawStore, Source, Verified};
 use jiff::Timestamp;
 use jiff::civil::Date;
 use serde_json::{Value, json};
@@ -139,6 +141,12 @@ enum Command {
         #[command(flatten)]
         who: Who,
     },
+    /// Images and videos, for exercises and logged workouts. Each file is
+    /// kept once, named by its checksum; attach it by that checksum.
+    Media {
+        #[command(subcommand)]
+        action: MediaAction,
+    },
     /// Change the athlete's settings.
     Settings {
         /// The unit weights are shown in.
@@ -146,6 +154,27 @@ enum Command {
         weight_unit: Unit,
         #[command(flatten)]
         who: Who,
+    },
+    /// Delete original data on purpose: a source, a kind or one item, with
+    /// what was built from it. Without --yes it only shows what would go.
+    /// A note of what was deleted is kept, never the content, and it is not
+    /// taken in again.
+    Forget {
+        /// garmin, peloton or entered.
+        #[arg(value_parser = any_source, value_name = "garmin|peloton|entered")]
+        source: Source,
+        /// Only this kind, such as `strength_log` or `media`.
+        #[arg(long)]
+        kind: Option<String>,
+        /// Only this item; needs --kind.
+        #[arg(long)]
+        item: Option<String>,
+        /// Why, for the note.
+        #[arg(long)]
+        reason: String,
+        /// Delete it for good.
+        #[arg(long)]
+        yes: bool,
     },
     /// Write a complete, checked copy of the original data.
     Backup {
@@ -186,6 +215,32 @@ enum ExerciseAction {
         id: String,
         #[command(flatten)]
         who: Who,
+    },
+}
+
+/// What to do with media.
+#[derive(Debug, Subcommand)]
+enum MediaAction {
+    /// Add an image or a video. Adding it again changes nothing.
+    Add {
+        /// The file.
+        path: PathBuf,
+        /// It came from elsewhere: --licence, --author and --source are
+        /// needed.
+        #[arg(long)]
+        elsewhere: bool,
+        /// Its licence, such as CC-BY-4.0.
+        #[arg(long)]
+        licence: Option<String>,
+        /// Who made it.
+        #[arg(long)]
+        author: Option<String>,
+        /// Where it came from.
+        #[arg(long)]
+        source: Option<String>,
+        /// When it was taken.
+        #[arg(long, value_name = "TIME")]
+        taken_at: Option<Timestamp>,
     },
 }
 
@@ -233,6 +288,11 @@ fn unit(name: &str) -> Result<Unit, String> {
         "kg" => Ok(Unit::Kg),
         _ => Err("it is lb or kg".to_owned()),
     }
+}
+
+fn any_source(name: &str) -> Result<Source, String> {
+    let found = Source::ALL.into_iter().find(|s| s.name() == name);
+    found.ok_or_else(|| "it is garmin, peloton or entered".to_owned())
 }
 
 fn source(name: &str) -> Result<Source, String> {
@@ -297,12 +357,43 @@ fn run(command: Command) -> Result<Outcome, AppError> {
             let (value, good) = rebuild::rebuild(&folder, &existing(&folder)?)?;
             Ok((value, exit(good)))
         }
-        Command::Verify => Ok(checked(&existing(&folder)?.verify()?, None)),
+        Command::Verify => {
+            let mut verified = existing(&folder)?.verify()?;
+            let files = MediaStore::of(&folder)
+                .verify()
+                .map_err(|err| AppError::internal(err.to_string()))?;
+            verified.contents += files.contents;
+            verified.problems.extend(files.problems);
+            Ok(checked(&verified, None))
+        }
         Command::Backup { to } => backup(&folder, to),
         Command::Upgrade { backup_to } => upgrade(&folder, backup_to),
-        Command::Exercise { action } => exercise(&folder, action),
+        other => entry(&folder, other),
+    }
+}
+
+/// The commands that enter or delete data.
+fn entry(folder: &DataFolder, command: Command) -> Result<Outcome, AppError> {
+    match command {
+        Command::Forget {
+            source,
+            kind: item_kind,
+            item,
+            reason,
+            yes,
+        } => {
+            let asked = forget::Asked {
+                source,
+                kind: item_kind.as_deref(),
+                item: item.as_deref(),
+                reason: &reason,
+                yes,
+            };
+            Ok((forget::forget(folder, &asked)?, 0))
+        }
+        Command::Exercise { action } => exercise(folder, action),
         Command::PlanSession { id, input } => entered(
-            &folder,
+            folder,
             "plan-session",
             kind::PLANNED_SESSION,
             id,
@@ -310,7 +401,7 @@ fn run(command: Command) -> Result<Outcome, AppError> {
             enter::Exists::Either,
         ),
         Command::Log { id, input } => entered(
-            &folder,
+            folder,
             "log",
             kind::STRENGTH_LOG,
             id,
@@ -324,11 +415,29 @@ fn run(command: Command) -> Result<Outcome, AppError> {
                 kind::PLANNED_SESSION
             };
             let by = by_value(who.by);
-            let value = enter::amend(&folder, "withdraw", item_kind, &id, Timestamp::now(), |v| {
+            let value = enter::amend(folder, "withdraw", item_kind, &id, Timestamp::now(), |v| {
                 v["withdrawn"] = true.into();
                 v["by"] = by;
             })?;
             Ok((value, 0))
+        }
+        Command::Media {
+            action:
+                MediaAction::Add {
+                    path,
+                    elsewhere,
+                    licence,
+                    author,
+                    source,
+                    taken_at,
+                },
+        } => {
+            let credits = media::Credits {
+                licence,
+                author,
+                source,
+            };
+            Ok((media::add(folder, &path, elsewhere, credits, taken_at)?, 0))
         }
         Command::Settings { weight_unit, who } => {
             let value = json!({
@@ -345,8 +454,9 @@ fn run(command: Command) -> Result<Outcome, AppError> {
                 exists: enter::Exists::Either,
                 check: true,
             };
-            Ok((enter::enter(&folder, entry)?, 0))
+            Ok((enter::enter(folder, entry)?, 0))
         }
+        _ => Err(AppError::internal("not a command that enters data")),
     }
 }
 
@@ -492,7 +602,14 @@ fn backup(folder: &DataFolder, to: Option<PathBuf>) -> Result<Outcome, AppError>
     };
     let name = format!("raw-{}.db", Timestamp::now().strftime("%Y%m%dT%H%M%SZ"));
     let path = target.path().join(name);
-    Ok(checked(&raw.backup(&path)?, Some(&path)))
+    let (mut value, code) = checked(&raw.backup(&path)?, Some(&path));
+    if code == 0 {
+        let copied = MediaStore::of(folder)
+            .backup(target.path())
+            .map_err(|err| AppError::internal(err.to_string()))?;
+        value["media_files_copied"] = copied.into();
+    }
+    Ok((value, code))
 }
 
 fn existing(folder: &DataFolder) -> Result<RawStore, AppError> {
