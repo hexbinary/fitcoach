@@ -146,13 +146,15 @@ As of 2026-12-23. Update this with every step.
 | S3 · Strength history | Built: suggested next weight, laptop pages with a chart per exercise |
 | Late watch uploads | Built, outside the steps: a gap of any length fills in ([ADR-0008](adr/0008-late-watch-uploads.md)), and the pages and `status` say when watch data has stopped |
 | Hourly sync | Not set up. `fitcoach sync` is run by hand |
-| B3b · Analytics | Next |
-| B4, B5, L1 to L3 | Not started |
+| B3b · Training facts | Next, as decided in [ADR-0009](adr/0009-training-facts.md) |
+| B5a, B3c, B4, B5b, L1 to L3 | Not started |
 
 ### Build track
 Each step is small, tested, and used by an eval or the learn track before the next one grows.
 
 **Strength comes before analytics** (2026-12-22). A watch records little of a lift: an earlier coach's watch-only months gave sets mostly without exercise or weight, and its phone logger gave complete ones. Strength is half of what this coach is for, and without logging there is no strength data for the replay or the method to use. So steps S1 to S3 come before B3b.
+
+**Analytics is split, and Claude's first tools come early** (2026-12-23). Weeks, gaps and recovery need no thresholds, and are enough for the replay and for a first useful conversation. Load and zones wait until one of those asks for them.
 
 | Step | What | Checked by |
 |---|---|---|
@@ -162,9 +164,18 @@ Each step is small, tested, and used by an eval or the learn track before the ne
 | **S1 · Strength records** | The exercise catalog; strength and physio logs as original data, joined to the watch's recording by the sets' times ([ADR-0004](adr/0004-entered-data.md)); planned sessions written by a validated command | Rebuild evals; join tests, including the earlier coach's wrong-day case |
 | **S2 · Logging on the phone** | `fitcoach serve` over Tailscale ([ADR-0005](adr/0005-server.md)) and the iPhone app's logging screen ([ADR-0006](adr/0006-iphone-app.md)): filled in from the plan, one tap per set, timers, drafts, works offline | Real sessions logged in the gym; a log sent twice is stored once |
 | **S3 · Strength history** | History per exercise and a suggested next weight, from the earlier coach's rule, labelled as a default with its source. Laptop pages to read it | Worked examples; the replay |
-| **B3b · Analytics** | Only what a consumer needs (the weekly review, the scenarios, the replay): dated thresholds, time and count by sport per week, heart-rate zones, per-sample load, gaps and returns, and recovery against the athlete's own baseline with its coverage. ATL/CTL/TSB and per-sport metrics wait until something uses them | Data evals, published worked examples |
+| **B3b · Training facts** | What it adds up to, without thresholds: time and count by sport per week, gaps and returns, and recovery against the athlete's own usual, each with how complete it is ([ADR-0009](adr/0009-training-facts.md)) | Data evals, worked examples |
+| **B5a · First tools for Claude** | The facts of B3b and the lists that exist, read-only over MCP. Nothing else | The first coach evals |
+| **B3c · Thresholds and load** | Dated thresholds, heart-rate zones, per-sample load. Only when the replay or the weekly review needs them. ATL/CTL/TSB and per-sport metrics wait until something uses them | Published worked examples |
 | **B4 · Documents and knowledge base** | Store, extract text, add, search, cite. The coaching method is its first content | Search evals |
-| **B5 · Read-only tools for Claude** | A small set over MCP and the CLI: recent training, recovery, one activity, trends, search | Coach evals |
+| **B5b · The rest of the tools** | One activity, trends, search: what B5a turns out to lack | Coach evals |
+
+**B3b in pieces**, each with its command, tests and a check on real data kept private:
+1. **Weeks**, with `known_through` and `watch_days`, which the others use too. Check: all weeks add up to every session and minute in the records.
+2. **Gaps and returns.** Check: the breaks the athlete remembers are found, and no others are unexplained.
+3. **Recovery.** Check: worked by hand for a few days, some with nights missing.
+
+After piece 2 the replay (L1) can start.
 
 ### Learn track
 
