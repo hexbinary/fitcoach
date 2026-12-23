@@ -11,4 +11,4 @@ One file per decision, numbered. An accepted ADR is never edited: a later one su
 | [0005](0005-server.md) | `fitcoach serve` is the one way in for the phone and the browser, reached over Tailscale | accepted |
 | [0006](0006-iphone-app.md) | The iPhone app is SwiftUI on a Rust core, free-signed to start | accepted |
 | [0007](0007-media-and-deletion.md) | Images and videos are files kept by checksum; deleting on purpose is one audited command | accepted |
-| [0008](0008-late-watch-uploads.md) | A day is final once it was read after a later day had data, so a late watch upload fills every day | proposed |
+| [0008](0008-late-watch-uploads.md) | A day is final once it was read after a later day had data, so a late watch upload fills every day | accepted |

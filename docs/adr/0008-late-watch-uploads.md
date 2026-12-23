@@ -1,6 +1,6 @@
 # ADR-0008: A day is final once it was read after a later day had data
 
-- **Status:** proposed (2026-12-23)
+- **Status:** accepted (2026-12-23)
 - **Decides:** when the sync stops asking Garmin about a day.
 - **Changes:** ADR-0002 §1, which stopped asking once an answer came more than 7 days after the day. The rest of it stands.
 
