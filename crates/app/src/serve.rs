@@ -91,6 +91,7 @@ pub(crate) fn router(shared: Arc<Shared>) -> Router {
         .route("/exercises/{id}", get(exercise_page))
         .route("/plans", get(plans_page))
         .route("/style.css", get(style))
+        .route("/theme/{choice}", get(theme))
         .route("/api/health", get(health))
         .route("/api/today", get(today))
         .route("/api/logs/{id}", put(log))
@@ -182,21 +183,81 @@ async fn today(State(shared): State<Arc<Shared>>, Query(day): Query<Day>) -> Res
     blocking(move || phone::today(&shared.folder, date)).await
 }
 
-async fn sessions_page(State(shared): State<Arc<Shared>>, Query(asked): Query<Shown>) -> Response {
-    page(move || pages::sessions(&shared.folder, asked.shown)).await
+async fn sessions_page(
+    State(shared): State<Arc<Shared>>,
+    Query(asked): Query<Shown>,
+    headers: HeaderMap,
+) -> Response {
+    page(&headers, move || {
+        pages::sessions(&shared.folder, asked.shown)
+    })
+    .await
 }
 
-async fn exercises_page(State(shared): State<Arc<Shared>>) -> Response {
-    page(move || pages::exercises(&shared.folder)).await
+async fn exercises_page(State(shared): State<Arc<Shared>>, headers: HeaderMap) -> Response {
+    page(&headers, move || pages::exercises(&shared.folder)).await
 }
 
-async fn exercise_page(State(shared): State<Arc<Shared>>, Path(id): Path<String>) -> Response {
-    page(move || pages::exercise(&shared.folder, &id)).await
+async fn exercise_page(
+    State(shared): State<Arc<Shared>>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    page(&headers, move || pages::exercise(&shared.folder, &id)).await
 }
 
-async fn plans_page(State(shared): State<Arc<Shared>>) -> Response {
+async fn plans_page(State(shared): State<Arc<Shared>>, headers: HeaderMap) -> Response {
     let today = jiff::ZonedDateTime::now().date();
-    page(move || pages::plans(&shared.folder, today)).await
+    page(&headers, move || pages::plans(&shared.folder, today)).await
+}
+
+/// Keeps the light or dark choice in a cookie, or forgets it for `auto`,
+/// and goes back to the page the switch was on.
+async fn theme(Path(choice): Path<String>, headers: HeaderMap) -> Response {
+    let cookie = match choice.as_str() {
+        "light" | "dark" => {
+            format!("{THEME}={choice}; Path=/; Max-Age=31536000; SameSite=Lax; HttpOnly")
+        }
+        "auto" => format!("{THEME}=; Path=/; Max-Age=0; SameSite=Lax; HttpOnly"),
+        _ => return failed(&AppError::invalid("the theme is auto, light or dark")),
+    };
+    let back = headers
+        .get(header::REFERER)
+        .and_then(|v| v.to_str().ok())
+        .and_then(path_of)
+        .unwrap_or_else(|| "/".to_owned());
+    (
+        StatusCode::SEE_OTHER,
+        [(header::LOCATION, back), (header::SET_COOKIE, cookie)],
+    )
+        .into_response()
+}
+
+/// The cookie that keeps the theme.
+const THEME: &str = "theme";
+
+/// The page's path in a referring URL, so going back never leaves this
+/// server.
+fn path_of(url: &str) -> Option<String> {
+    let rest = url.split_once("://")?.1;
+    let path = &rest[rest.find('/')?..];
+    (!path.starts_with("//")).then(|| path.to_owned())
+}
+
+/// The light or dark choice kept in the cookie, if any.
+fn theme_of(headers: &HeaderMap) -> Option<&'static str> {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .filter_map(|pair| pair.trim().split_once('='))
+        .find(|(name, _)| *name == THEME)
+        .and_then(|(_, value)| match value {
+            "light" => Some("light"),
+            "dark" => Some("dark"),
+            _ => None,
+        })
 }
 
 async fn style() -> Response {
@@ -366,10 +427,11 @@ where
 
 /// Draws a page off the async thread. The pages load nothing from
 /// elsewhere and run no scripts, and no other site may frame them.
-async fn page<F>(work: F) -> Response
+async fn page<F>(headers: &HeaderMap, work: F) -> Response
 where
     F: FnOnce() -> Result<String, AppError> + Send + 'static,
 {
+    let theme = theme_of(headers);
     let (status, html) = match tokio::task::spawn_blocking(work).await {
         Ok(Ok(html)) => (StatusCode::OK, html),
         Ok(Err(err)) => (status_of(&err), pages::problem(err.message())),
@@ -384,7 +446,7 @@ where
             header::CONTENT_SECURITY_POLICY,
             "default-src 'self'; script-src 'none'; frame-ancestors 'none'",
         )],
-        Html(html),
+        Html(pages::themed(html, theme)),
     )
         .into_response()
 }

@@ -367,6 +367,19 @@ struct ProblemPage<'a> {
     message: &'a str,
 }
 
+/// The page in a light or dark theme the person chose; without one it
+/// follows the computer's setting.
+pub(crate) fn themed(html: String, theme: Option<&str>) -> String {
+    match theme {
+        Some(theme) => html.replacen(
+            "<html lang=\"en\">",
+            &format!("<html lang=\"en\" data-theme=\"{theme}\">"),
+            1,
+        ),
+        None => html,
+    }
+}
+
 /// A page that says what went wrong.
 pub(crate) fn problem(message: &str) -> String {
     ProblemPage { message }

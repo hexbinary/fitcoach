@@ -393,3 +393,53 @@ fn the_pages_are_for_the_owner_only() {
         assert_eq!(status, StatusCode::FORBIDDEN);
     });
 }
+
+#[test]
+fn the_theme_switch_is_kept_in_a_cookie_and_goes_back() {
+    let server = Server::new();
+    let switch = |choice: &str, referer: &str| {
+        Request::get(format!("/theme/{choice}"))
+            .header("host", "localhost:4747")
+            .header("referer", referer)
+            .body(Body::empty())
+            .unwrap()
+    };
+    run(async {
+        let response = router(server.shared.clone())
+            .oneshot(switch("dark", "http://localhost:4747/exercises/bench"))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        assert_eq!(response.headers()[header::LOCATION], "/exercises/bench");
+        let cookie = response.headers()[header::SET_COOKIE].to_str().unwrap();
+        assert!(cookie.starts_with("theme=dark;"), "{cookie}");
+
+        let request = Request::get("/plans")
+            .header("host", "localhost:4747")
+            .header("cookie", "other=1; theme=dark")
+            .body(Body::empty())
+            .unwrap();
+        let (_, bytes) = server.send(request).await;
+        assert!(page_text(&bytes).contains(r#"<html lang="en" data-theme="dark">"#));
+        let (_, bytes) = server.send(get("/plans")).await;
+        assert!(page_text(&bytes).contains(r#"<html lang="en">"#));
+
+        // Going back never leaves this server.
+        let response = router(server.shared.clone())
+            .oneshot(switch(
+                "auto",
+                "http://elsewhere.example.com//evil.example.com/x",
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.headers()[header::LOCATION], "/");
+        assert!(
+            response.headers()[header::SET_COOKIE]
+                .to_str()
+                .unwrap()
+                .contains("Max-Age=0")
+        );
+        let (status, _) = server.send(switch("purple", "")).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    });
+}
