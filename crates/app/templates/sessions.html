@@ -1,34 +1,43 @@
 {% extends "base.html" %}
+{% import "macros.html" as m %}
 {% block title %}Sessions{% endblock %}
+{% block page %}on-sessions{% endblock %}
 {% block content %}
 {% include "stale.html" %}
-<h1>Sessions</h1>
-<p class="quiet">Strength and physio, newest first. {{ sessions.len() }} of {{ found }} shown; weights in {{ unit }}.</p>
+<div class="head">
+  <h1>Sessions</h1>
+  <p class="quiet">Newest first · {{ sessions.len() }} of {{ found }} · weights in {{ unit }}</p>
+</div>
 {% if sessions.is_empty() %}
 <p class="empty">No sessions yet. Sessions logged on the phone or recorded by the watch show here.</p>
 {% endif %}
 {% for s in sessions %}
-<article class="session">
-  <h2>{{ s.date }}{% if let Some(t) = s.time %} <span class="quiet">{{ t }}</span>{% endif %}</h2>
-  <p class="meta">
-    <span class="tag {{ s.kind|lower }}">{{ s.kind }}</span>
-    {% if let Some(p) = s.planned %}<span>{{ p }}</span>{% endif %}
-    <span class="quiet" title="{{ s.joined }}">{{ s.source }}</span>
-    {% if s.media > 0 %}<span class="quiet">{{ s.media }} photo or video{% if s.media > 1 %}s{% endif %}</span>{% endif %}
-  </p>
-  <table class="sets">
-  {% for g in s.exercises %}
-    <tr>
-      <th>{% if let Some(id) = g.id %}<a href="/exercises/{{ id|urlencode }}">{{ g.name }}</a>{% else %}{{ g.name }}{% endif %}</th>
-      <td>{% for line in g.sets %}<span class="set">{{ line }}</span>{% endfor %}</td>
-    </tr>
-  {% endfor %}
-  </table>
-  {% if let Some(n) = s.notes %}<p class="notes">{{ n }}</p>{% endif %}
-  {% if !s.issues.is_empty() %}
-  <ul class="issues">{% for i in s.issues %}<li>{{ i }}</li>{% endfor %}</ul>
-  {% endif %}
+<article class="session {{ s.kind|lower }}">
+  <div class="when">
+    <span class="weekday">{{ s.weekday }}</span>
+    <span class="date">{{ s.date }}</span>
+    {% if let Some(t) = s.time %}<span class="time">{{ t }}</span>{% endif %}
+  </div>
+  <div class="what">
+    <div class="title">
+      {% if let Some(p) = s.planned %}<h2>{{ p }}</h2><span class="tag {{ s.kind|lower }}">{{ s.kind }}</span>{% else %}<h2>{{ s.kind }}</h2>{% endif %}
+      <span class="quiet small" title="{{ s.joined }}">{{ s.source }}</span>
+      {% if s.media > 0 %}<span class="quiet small">{{ s.media }} photo or video{% if s.media > 1 %}s{% endif %}</span>{% endif %}
+    </div>
+    <table class="rows">
+    {% for g in s.exercises %}
+      <tr>
+        <th>{% if let Some(id) = g.id %}<a href="/exercises/{{ id|urlencode }}">{{ g.name }}</a>{% else %}{{ g.name }}{% endif %}</th>
+        <td>{% call m::chips(g.sets) %}{% endcall %}</td>
+      </tr>
+    {% endfor %}
+    </table>
+    {% if let Some(n) = s.notes %}<p class="notes">{{ n }}</p>{% endif %}
+    {% if !s.issues.is_empty() %}
+    <ul class="issues">{% for i in s.issues %}<li>{{ i }}</li>{% endfor %}</ul>
+    {% endif %}
+  </div>
 </article>
 {% endfor %}
-{% if let Some(n) = more %}<p><a class="more" href="/?shown={{ n }}">Show more</a></p>{% endif %}
+{% if let Some(n) = more %}<p class="center"><a class="button" href="/?shown={{ n }}">Show older sessions</a></p>{% endif %}
 {% endblock %}

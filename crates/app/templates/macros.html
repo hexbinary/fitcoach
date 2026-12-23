@@ -1,0 +1,1 @@
+{% macro chips(sets) %}<span class="sets-line">{% for c in sets.iter() %}<span class="set">{{ c.text }}{% if c.times > 1 %}<span class="times">{{ c.times }} sets</span>{% endif %}</span>{% endfor %}</span>{% endmacro %}

@@ -1,43 +1,114 @@
 :root {
-  --ink: #1d1d1f; --quiet: #6e6e73; --line: #e3e3e8; --page: #fbfbfd;
-  --card: #fff; --accent: #2a6fdb; --physio: #2e7d5b; --warn: #8a5a00; --warn-bg: #fff4dc;
+  --ink: #16181d; --soft: #3d424d; --quiet: #6b7280; --line: #e6e8ec; --page: #f6f7f9;
+  --card: #ffffff; --chip: #f1f3f6;
+  --strength: #2f6fe4; --strength-bg: #eaf1fd; --physio: #1f8a5b; --physio-bg: #e7f5ee;
+  --warn: #8a5a00; --warn-bg: #fff4dc;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --ink: #f2f2f7; --quiet: #a1a1a8; --line: #333338; --page: #151517;
-    --card: #1e1e21; --accent: #6ea2ff; --physio: #63c497; --warn: #ffd27a; --warn-bg: #3a2e12;
+    --ink: #eef0f4; --soft: #c9ced8; --quiet: #9097a3; --line: #2b2f37; --page: #111317;
+    --card: #191c21; --chip: #232730;
+    --strength: #7aa7ff; --strength-bg: #1c2840; --physio: #5fd19b; --physio-bg: #16302a;
+    --warn: #ffd27a; --warn-bg: #3a2e12;
   }
 }
 * { box-sizing: border-box; }
-body { margin: 0; font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: var(--ink); background: var(--page); }
-header { display: flex; gap: 2rem; align-items: baseline; padding: .9rem 1.5rem; border-bottom: 1px solid var(--line); background: var(--card); }
-.brand { font-weight: 600; }
-nav a { margin-right: 1.2rem; }
-main { max-width: 56rem; margin: 0 auto; padding: 1.5rem; }
-a { color: var(--accent); text-decoration: none; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif; color: var(--ink); background: var(--page); font-variant-numeric: tabular-nums; }
+.wrap { max-width: 72rem; margin: 0 auto; padding: 0 2rem; }
+a { color: var(--strength); text-decoration: none; }
 a:hover { text-decoration: underline; }
-h1 { font-size: 1.6rem; margin: .2rem 0 .4rem; }
-h2 { font-size: 1.1rem; margin: 1.6rem 0 .5rem; }
-h3 { font-size: 1rem; margin: 0 0 .3rem; }
-.session h2 { margin: 0 0 .3rem; }
-.quiet { color: var(--quiet); font-weight: normal; }
+
+/* Top bar */
+.top { background: var(--card); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 1; }
+.top .wrap { display: flex; align-items: center; gap: 2.5rem; height: 3.5rem; }
+.brand { font-weight: 700; color: var(--ink); letter-spacing: -.01em; font-size: 1.05rem; }
+.brand:hover { text-decoration: none; }
+.top nav { display: flex; gap: .25rem; height: 100%; }
+.top nav a { display: flex; align-items: center; padding: 0 .9rem; color: var(--quiet); font-weight: 500; border-bottom: 2px solid transparent; }
+.top nav a:hover { color: var(--ink); text-decoration: none; }
+.on-sessions .nav-sessions, .on-exercises .nav-exercises, .on-plans .nav-plans { color: var(--ink); border-bottom-color: var(--strength); }
+
+/* Page heads and sections */
+main { padding-top: 2rem; padding-bottom: 4rem; }
+.head { margin-bottom: 1.5rem; }
+h1 { font-size: 1.75rem; line-height: 1.2; letter-spacing: -.02em; margin: 0 0 .35rem; }
+h2 { font-size: 1.05rem; margin: 0; }
+h3 { font-size: 1.05rem; margin: 0; }
+.section { font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; color: var(--quiet); margin: 2.25rem 0 .75rem; }
+.count { background: var(--chip); color: var(--soft); border-radius: 999px; padding: .05rem .5rem; margin-left: .3rem; letter-spacing: 0; }
+.quiet { color: var(--quiet); margin: 0; }
+.small { font-size: .85rem; }
+.block { display: block; }
 .empty { color: var(--quiet); font-style: italic; }
-.stale { background: var(--warn-bg); color: var(--warn); padding: .6rem .9rem; border-radius: 6px; }
-.session { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.2rem; margin: 1rem 0; }
-.meta { display: flex; flex-wrap: wrap; gap: .8rem; margin: 0 0 .6rem; font-size: .9rem; }
-.tag { font-size: .75rem; padding: .05rem .5rem; border-radius: 999px; border: 1px solid var(--line); color: var(--quiet); }
-.tag.strength { color: var(--accent); border-color: var(--accent); }
-.tag.physio { color: var(--physio); border-color: var(--physio); }
-table { border-collapse: collapse; width: 100%; }
-.sets th, .sets td, .catalog td, .catalog th { text-align: left; vertical-align: top; padding: .35rem .6rem .35rem 0; border-top: 1px solid var(--line); }
-.sets th { font-weight: 500; width: 16rem; }
-.catalog thead th { color: var(--quiet); font-weight: 500; font-size: .85rem; border-top: 0; }
-.num { text-align: right !important; }
-.set { display: inline-block; margin: 0 .4rem .2rem 0; padding: .05rem .45rem; border-radius: 5px; background: var(--page); border: 1px solid var(--line); font-variant-numeric: tabular-nums; font-size: .9rem; }
-.notes { white-space: pre-wrap; margin: .6rem 0 0; }
-.issues { color: var(--warn); font-size: .85rem; margin: .5rem 0 0; }
-.clinician blockquote { margin: 0; padding: .6rem .9rem; border-left: 3px solid var(--physio); background: var(--card); white-space: pre-wrap; }
-.files { display: flex; flex-wrap: wrap; gap: .8rem; margin: 1rem 0; }
-.files img, .files video { max-height: 14rem; max-width: 100%; border-radius: 8px; border: 1px solid var(--line); }
-.more { display: inline-block; padding: .4rem .9rem; border: 1px solid var(--line); border-radius: 6px; }
+.center { text-align: center; margin-top: 2rem; }
+.crumb { margin: 0 0 .75rem; font-size: .9rem; }
+.stale { background: var(--warn-bg); color: var(--warn); padding: .7rem 1rem; border-radius: 8px; margin: 0 0 1.5rem; }
+.button { display: inline-block; padding: .55rem 1.1rem; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); font-weight: 500; }
+.button:hover { text-decoration: none; border-color: var(--quiet); }
+
+/* Tags and set chips */
+.tag { font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; padding: .15rem .55rem; border-radius: 999px; background: var(--chip); color: var(--soft); }
+.tag.strength { background: var(--strength-bg); color: var(--strength); }
+.tag.physio { background: var(--physio-bg); color: var(--physio); }
+.sets-line { display: flex; flex-wrap: wrap; gap: .4rem; }
+.set { display: inline-flex; align-items: center; gap: .5rem; padding: .2rem .6rem; border-radius: 6px; background: var(--chip); font-size: .9rem; white-space: nowrap; }
+.times { font-size: .75rem; color: var(--quiet); padding-left: .5rem; border-left: 1px solid var(--line); }
+
+/* Rows of exercise and sets */
+.rows { border-collapse: collapse; width: 100%; }
+.rows th, .rows td { text-align: left; vertical-align: top; padding: .6rem 0; border-top: 1px solid var(--line); }
+.rows tr:first-child th, .rows tr:first-child td { border-top: 0; }
+.rows th { font-weight: 500; width: 15rem; padding-right: 1.5rem; padding-top: .75rem; }
+.rows td { padding-top: .6rem; }
+
+/* Sessions */
+.session { display: grid; grid-template-columns: 9.5rem 1fr; background: var(--card); border: 1px solid var(--line); border-radius: 12px; margin: 0 0 .9rem; overflow: hidden; }
+.when { display: flex; flex-direction: column; padding: 1.1rem 1.25rem; border-right: 1px solid var(--line); border-left: 4px solid var(--strength); }
+.session.physio .when { border-left-color: var(--physio); }
+.weekday { font-size: .75rem; text-transform: uppercase; letter-spacing: .08em; color: var(--quiet); font-weight: 600; }
+.date { font-weight: 600; font-size: 1rem; white-space: nowrap; }
+.time { color: var(--quiet); font-size: .9rem; }
+.what { padding: 1rem 1.5rem .6rem; min-width: 0; }
+.title { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; margin-bottom: .4rem; }
+.notes { white-space: pre-wrap; margin: .5rem 0 .6rem; padding: .6rem .8rem; background: var(--page); border-radius: 8px; color: var(--soft); font-size: .92rem; }
+.issues { color: var(--warn); font-size: .85rem; margin: .4rem 0 .6rem; padding-left: 1.1rem; }
+
+/* Exercise cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr)); gap: .9rem; }
+.card { display: flex; flex-direction: column; gap: .3rem; padding: 1rem 1.15rem; background: var(--card); border: 1px solid var(--line); border-top: 3px solid var(--strength); border-radius: 12px; color: var(--ink); }
+.card.physio { border-top-color: var(--physio); }
+.card:hover { text-decoration: none; border-color: var(--quiet); }
+.card-name { font-weight: 600; font-size: 1.02rem; }
+.card-last { display: flex; flex-direction: column; gap: .4rem; margin-top: .5rem; padding-top: .6rem; border-top: 1px solid var(--line); color: var(--soft); }
+.plain { list-style: none; padding: 0; }
+.plain li { padding: .3rem 0; }
+
+/* One exercise */
+.detail { display: grid; grid-template-columns: minmax(16rem, 2fr) 3fr; gap: 1.5rem; align-items: start; }
+.how section, .history { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1.1rem 1.25rem; margin-bottom: 1rem; }
+.how h2, .history h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; color: var(--quiet); margin-bottom: .6rem; }
+.how ul { margin: 0; padding-left: 1.1rem; }
+.how p { margin: 0; }
+.clinician { border-left: 4px solid var(--physio) !important; }
+.clinician blockquote { margin: 0 0 .5rem; font-size: 1.02rem; white-space: pre-wrap; }
+.files { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: .6rem; }
+.files img, .files video { width: 100%; border-radius: 8px; display: block; }
+.history .rows th { width: 10rem; white-space: nowrap; }
+
+/* Plans */
+.plans { display: grid; grid-template-columns: repeat(auto-fill, minmax(26rem, 1fr)); gap: .9rem; }
+.plan { background: var(--card); border: 1px solid var(--line); border-top: 3px solid var(--strength); border-radius: 12px; padding: 1rem 1.25rem .5rem; }
+.plan.physio { border-top-color: var(--physio); }
+.plan .rows th { width: 45%; }
+.target { font-weight: 500; }
+
+@media (max-width: 760px) {
+  .wrap { padding: 0 1rem; }
+  .session { grid-template-columns: 1fr; }
+  .when { flex-direction: row; gap: .6rem; align-items: baseline; border-right: 0; border-bottom: 1px solid var(--line); padding: .7rem 1rem; }
+  .rows th { width: 9rem; }
+  .detail { grid-template-columns: 1fr; }
+  .plans { grid-template-columns: 1fr; }
+}

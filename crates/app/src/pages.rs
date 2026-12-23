@@ -28,8 +28,16 @@ const EARLIER_PLANS: usize = 20;
 /// The style sheet, served as a file so pages need no inline code.
 pub(crate) const STYLE: &str = include_str!("../templates/style.css");
 
+/// Sets that look the same, shown once with how many there were.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Chip {
+    text: String,
+    times: usize,
+}
+
 /// A session, ready to show.
 struct SessionView {
+    weekday: String,
     date: String,
     time: Option<String>,
     kind: &'static str,
@@ -47,7 +55,7 @@ struct GroupView {
     /// The catalog id, when the exercise is in the catalog.
     id: Option<String>,
     name: String,
-    sets: Vec<String>,
+    sets: Vec<Chip>,
 }
 
 #[derive(Template)]
@@ -84,7 +92,8 @@ pub(crate) fn sessions(folder: &DataFolder, shown: Option<u32>) -> Result<String
 
 fn session(row: &StrengthRow, unit: Unit) -> SessionView {
     SessionView {
-        date: day(&row.local_date),
+        weekday: weekday(&row.local_date),
+        date: short_day(&row.local_date),
         time: row
             .start_local
             .as_deref()
@@ -107,7 +116,7 @@ fn session(row: &StrengthRow, unit: Unit) -> SessionView {
             .map(|g| GroupView {
                 id: g.name.and(g.key).map(str::to_owned),
                 name: g.name.or(g.key).unwrap_or("not named").to_owned(),
-                sets: g.lines,
+                sets: compact(&g.lines),
             })
             .collect(),
         notes: row.notes.clone(),
@@ -123,7 +132,7 @@ struct EntryView {
     about: String,
     clinician: bool,
     /// The last session it was done in, and its sets.
-    last: Option<(String, Vec<String>)>,
+    last: Option<(String, Vec<Chip>)>,
     sessions: usize,
 }
 
@@ -131,7 +140,8 @@ struct EntryView {
 #[template(path = "exercises.html")]
 struct ExercisesPage {
     up_to_date: bool,
-    current: Vec<EntryView>,
+    strength: Vec<EntryView>,
+    physio: Vec<EntryView>,
     retired: Vec<EntryView>,
 }
 
@@ -140,7 +150,8 @@ pub(crate) fn exercises(folder: &DataFolder) -> Result<String, AppError> {
     let raw = raw(folder)?;
     let unit = enter::weight_unit(&raw)?;
     let (history, up_to_date) = history(folder, unit)?;
-    let mut current = Vec::new();
+    let mut strength = Vec::new();
+    let mut physio = Vec::new();
     let mut retired = Vec::new();
     for (id, exercise) in sorted(phone::catalog(&raw)?) {
         let done = history.get(&id);
@@ -156,13 +167,16 @@ pub(crate) fn exercises(folder: &DataFolder) -> Result<String, AppError> {
         };
         if exercise.retired {
             retired.push(view);
+        } else if view.clinician {
+            physio.push(view);
         } else {
-            current.push(view);
+            strength.push(view);
         }
     }
     render(&ExercisesPage {
         up_to_date,
-        current,
+        strength,
+        physio,
         retired,
     })
 }
@@ -172,7 +186,7 @@ pub(crate) fn exercises(folder: &DataFolder) -> Result<String, AppError> {
 struct DoneView {
     date: String,
     planned: Option<String>,
-    sets: Vec<String>,
+    sets: Vec<Chip>,
 }
 
 /// An image or a video.
@@ -389,7 +403,7 @@ fn history(
             found.entry(id.to_owned()).or_default().push(DoneView {
                 date: day(&row.local_date),
                 planned: row.planned_name.clone(),
-                sets,
+                sets: compact(&sets),
             });
         }
     }
@@ -432,6 +446,50 @@ fn about(exercise: &Exercise) -> String {
     parts.join(" · ")
 }
 
+/// Each set's line, with a left and right side of the same set made one,
+/// and sets in a row that read the same shown once with their count.
+fn compact(lines: &[String]) -> Vec<Chip> {
+    let side = |line: &str| {
+        line.strip_prefix("R ")
+            .map(|rest| ('R', rest.to_owned()))
+            .or_else(|| line.strip_prefix("L ").map(|rest| ('L', rest.to_owned())))
+    };
+    let mut paired: Vec<String> = Vec::new();
+    let mut at = 0;
+    while let Some(line) = lines.get(at) {
+        match (side(line), lines.get(at + 1).and_then(|next| side(next))) {
+            (Some((a, rest)), Some((b, other))) if a != b && rest == other => {
+                paired.push(format!("{rest} each side"));
+                at += 2;
+            }
+            _ => {
+                paired.push(line.clone());
+                at += 1;
+            }
+        }
+    }
+    let mut chips: Vec<Chip> = Vec::new();
+    for text in paired {
+        match chips.last_mut() {
+            Some(last) if last.text == text => last.times += 1,
+            _ => chips.push(Chip { text, times: 1 }),
+        }
+    }
+    chips
+}
+
+/// `2030-03-04` as `Mon`.
+fn weekday(text: &str) -> String {
+    text.parse::<Date>()
+        .map_or_else(|_| String::new(), |d| d.strftime("%a").to_string())
+}
+
+/// `2030-03-04` as `4 Mar 2030`.
+fn short_day(text: &str) -> String {
+    text.parse::<Date>()
+        .map_or_else(|_| text.to_owned(), |d| d.strftime("%-d %b %Y").to_string())
+}
+
 /// `2030-03-04` as `Mon 4 Mar 2030`; anything else as it is.
 fn day(text: &str) -> String {
     text.parse::<Date>()
@@ -445,4 +503,41 @@ fn long_day(date: Date) -> String {
 fn render(page: &impl Template) -> Result<String, AppError> {
     page.render()
         .map_err(|err| AppError::internal(format!("drawing the page: {err}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn chips(lines: &[&str]) -> Vec<(String, usize)> {
+        let lines: Vec<String> = lines.iter().map(|l| (*l).to_owned()).collect();
+        compact(&lines)
+            .into_iter()
+            .map(|c| (c.text, c.times))
+            .collect()
+    }
+
+    #[test]
+    fn sets_that_read_the_same_are_shown_once_with_their_count() {
+        assert_eq!(
+            chips(&["40 lb × 10 @2", "40 lb × 10 @2", "40 lb × 9 @1"]),
+            [
+                ("40 lb × 10 @2".to_owned(), 2),
+                ("40 lb × 9 @1".to_owned(), 1)
+            ]
+        );
+        assert_eq!(
+            chips(&["R 20 s", "L 20 s", "R 20 s", "L 20 s"]),
+            [("20 s each side".to_owned(), 2)]
+        );
+        // Sides that differ stay apart.
+        assert_eq!(
+            chips(&["R 35 lb × 10", "L 35 lb × 8", "R 20 s"]),
+            [
+                ("R 35 lb × 10".to_owned(), 1),
+                ("L 35 lb × 8".to_owned(), 1),
+                ("R 20 s".to_owned(), 1)
+            ]
+        );
+    }
 }

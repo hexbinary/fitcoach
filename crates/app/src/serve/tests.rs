@@ -322,7 +322,7 @@ fn the_pages_show_sessions_history_and_plans() {
             .to_owned();
         assert!(policy.contains("script-src 'none'"), "{policy}");
         let sessions = page_text(&to_bytes(response.into_body(), usize::MAX).await.unwrap());
-        assert!(sessions.contains("Mon 4 Mar 2030"), "{sessions}");
+        assert!(sessions.contains("4 Mar 2030"), "{sessions}");
         assert!(sessions.contains("Upper A"));
         assert!(sessions.contains("40 lb × 10 @2"));
         assert!(sessions.contains(r#"href="/exercises/bench""#));
@@ -337,7 +337,7 @@ fn the_pages_show_sessions_history_and_plans() {
         assert_eq!(status, StatusCode::OK, "{catalog}");
         assert!(catalog.contains("Dumbbell bench press"));
         assert!(catalog.contains("Side plank"));
-        assert!(catalog.contains("not yet"));
+        assert!(catalog.contains("Not done yet"));
 
         let (_, bytes) = server.send(get("/exercises/bench")).await;
         let bench = page_text(&bytes);

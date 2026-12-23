@@ -6,16 +6,18 @@
 <title>{% block title %}{% endblock %} · fitcoach</title>
 <link rel="stylesheet" href="/style.css">
 </head>
-<body>
-<header>
-  <span class="brand">fitcoach</span>
-  <nav>
-    <a href="/">Sessions</a>
-    <a href="/exercises">Exercises</a>
-    <a href="/plans">Plans</a>
-  </nav>
+<body class="{% block page %}{% endblock %}">
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/">fitcoach</a>
+    <nav>
+      <a href="/" class="nav-sessions">Sessions</a>
+      <a href="/exercises" class="nav-exercises">Exercises</a>
+      <a href="/plans" class="nav-plans">Plans</a>
+    </nav>
+  </div>
 </header>
-<main>
+<main class="wrap">
 {% block content %}{% endblock %}
 </main>
 </body>

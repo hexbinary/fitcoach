@@ -1,0 +1,9 @@
+<a class="card {% if e.clinician %}physio{% else %}strength{% endif %}" href="/exercises/{{ e.id|urlencode }}">
+  <span class="card-name">{{ e.name }}</span>
+  <span class="quiet small">{{ e.about }}</span>
+  {% if let Some((date, sets)) = e.last %}
+  <span class="card-last"><span class="small">Last: {{ date }} · {{ e.sessions }} session{% if e.sessions != 1 %}s{% endif %}</span>{% call m::chips(sets) %}{% endcall %}</span>
+  {% else %}
+  <span class="card-last quiet small">Not done yet</span>
+  {% endif %}
+</a>

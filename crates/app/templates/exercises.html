@@ -1,28 +1,27 @@
 {% extends "base.html" %}
+{% import "macros.html" as m %}
 {% block title %}Exercises{% endblock %}
+{% block page %}on-exercises{% endblock %}
 {% block content %}
 {% include "stale.html" %}
-<h1>Exercises</h1>
-{% if current.is_empty() && retired.is_empty() %}
+<div class="head"><h1>Exercises</h1></div>
+{% if strength.is_empty() && physio.is_empty() && retired.is_empty() %}
 <p class="empty">The catalog is empty.</p>
 {% endif %}
-<table class="catalog">
-  <thead><tr><th>Exercise</th><th>Last done</th><th class="num">Sessions</th></tr></thead>
-  <tbody>
-  {% for e in current %}
-    <tr>
-      <td><a href="/exercises/{{ e.id|urlencode }}">{{ e.name }}</a>{% if e.clinician %} <span class="tag physio" title="Has a clinician's instruction">clinician</span>{% endif %}<br><span class="quiet">{{ e.about }}</span></td>
-      <td>{% if let Some((date, sets)) = e.last %}{{ date }}<br>{% for line in sets %}<span class="set">{{ line }}</span>{% endfor %}{% else %}<span class="quiet">not yet</span>{% endif %}</td>
-      <td class="num">{{ e.sessions }}</td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
+{% if !strength.is_empty() %}
+<h2 class="section">Strength <span class="count">{{ strength.len() }}</span></h2>
+<div class="cards">{% for e in strength %}{% include "entry.html" %}{% endfor %}</div>
+{% endif %}
+{% if !physio.is_empty() %}
+<h2 class="section">Physio <span class="count">{{ physio.len() }}</span></h2>
+<p class="quiet">Each has a clinician's instruction.</p>
+<div class="cards">{% for e in physio %}{% include "entry.html" %}{% endfor %}</div>
+{% endif %}
 {% if !retired.is_empty() %}
-<h2>Retired</h2>
+<h2 class="section">Retired <span class="count">{{ retired.len() }}</span></h2>
 <p class="quiet">No longer offered; old sessions still name them.</p>
-<ul>
-{% for e in retired %}<li><a href="/exercises/{{ e.id|urlencode }}">{{ e.name }}</a> <span class="quiet">{{ e.sessions }} sessions</span></li>{% endfor %}
+<ul class="plain">
+{% for e in retired %}<li><a href="/exercises/{{ e.id|urlencode }}">{{ e.name }}</a> <span class="quiet small">{{ e.sessions }} sessions</span></li>{% endfor %}
 </ul>
 {% endif %}
 {% endblock %}

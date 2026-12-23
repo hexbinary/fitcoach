@@ -1,16 +1,15 @@
-<article class="session">
-  <h3>{{ p.name }} <span class="quiet">{{ p.date }}</span></h3>
-  <p class="meta">
+<article class="plan {{ p.kind|lower }}">
+  <div class="title">
+    <h3>{{ p.name }}</h3>
     <span class="tag {{ p.kind|lower }}">{{ p.kind }}</span>
-    {% if let Some(r) = p.rest_s %}<span class="quiet">rest {{ r }} s</span>{% endif %}
-    {% if !p.logged.is_empty() %}<span class="quiet">logged {% for d in p.logged %}{{ d }}{% if !loop.last %}, {% endif %}{% endfor %}</span>{% endif %}
-  </p>
+  </div>
+  <p class="quiet small">{{ p.date }}{% if let Some(r) = p.rest_s %} · rest {{ r }} s{% endif %}{% if !p.logged.is_empty() %} · logged {% for d in p.logged %}{{ d }}{% if !loop.last %}, {% endif %}{% endfor %}{% endif %}</p>
   {% if let Some(n) = p.notes %}<p class="notes">{{ n }}</p>{% endif %}
-  <table class="sets">
+  <table class="rows">
   {% for t in p.exercises %}
     <tr>
       <th>{% if let Some(id) = t.id %}<a href="/exercises/{{ id|urlencode }}">{{ t.name }}</a>{% else %}{{ t.name }}{% endif %}</th>
-      <td>{{ t.target }}{% if let Some(n) = t.note %}<br><span class="quiet">{{ n }}</span>{% endif %}</td>
+      <td><span class="target">{{ t.target }}</span>{% if let Some(n) = t.note %}<span class="quiet small block">{{ n }}</span>{% endif %}</td>
     </tr>
   {% endfor %}
   </table>

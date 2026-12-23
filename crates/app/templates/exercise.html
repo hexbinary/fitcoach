@@ -1,40 +1,49 @@
 {% extends "base.html" %}
+{% import "macros.html" as m %}
 {% block title %}{{ name }}{% endblock %}
+{% block page %}on-exercises{% endblock %}
 {% block content %}
 {% include "stale.html" %}
-<p><a href="/exercises">← Exercises</a></p>
-<h1>{{ name }}{% if retired %} <span class="tag">retired</span>{% endif %}</h1>
-<p class="quiet">{{ about }}{% if let Some(g) = garmin %} · Garmin: {{ g }}{% endif %}</p>
-{% if let Some((text, who, date)) = clinician %}
-<section class="clinician">
-  <h2>Clinician's instruction</h2>
-  <blockquote>{{ text }}</blockquote>
-  <p class="quiet">{{ who }}, {{ date }}</p>
-</section>
-{% endif %}
-{% if let Some(s) = setup %}<h2>Setup</h2><p>{{ s }}</p>{% endif %}
-{% if !cues.is_empty() %}
-<h2>Cues</h2>
-<ul>{% for c in cues %}<li>{{ c }}</li>{% endfor %}</ul>
-{% endif %}
-{% if !files.is_empty() %}
-<div class="files">
-{% for f in files %}
-  {% if f.video %}<video controls preload="metadata" src="/api/media/{{ f.name }}"></video>{% else %}<a href="/api/media/{{ f.name }}"><img src="/api/media/{{ f.name }}" alt="{{ name }}"></a>{% endif %}
-{% endfor %}
+<p class="crumb"><a href="/exercises">← Exercises</a></p>
+<div class="head">
+  <h1>{{ name }}{% if retired %} <span class="tag">retired</span>{% endif %}</h1>
+  <p class="quiet">{{ about }}{% if let Some(g) = garmin %} · Garmin: {{ g }}{% endif %}</p>
 </div>
-{% endif %}
-<h2>History</h2>
-{% if done.is_empty() %}
-<p class="empty">Not done yet{% if looked_at > 0 %} in the last {{ looked_at }} sessions{% endif %}.</p>
-{% else %}
-<table class="sets">
-{% for d in done %}
-  <tr>
-    <th>{{ d.date }}{% if let Some(p) = d.planned %}<br><span class="quiet">{{ p }}</span>{% endif %}</th>
-    <td>{% for line in d.sets %}<span class="set">{{ line }}</span>{% endfor %}</td>
-  </tr>
-{% endfor %}
-</table>
-{% endif %}
+<div class="detail">
+  <div class="how">
+    {% if let Some((text, who, date)) = clinician %}
+    <section class="clinician">
+      <h2>Clinician's instruction</h2>
+      <blockquote>{{ text }}</blockquote>
+      <p class="quiet small">{{ who }}, {{ date }}</p>
+    </section>
+    {% endif %}
+    {% if let Some(s) = setup %}<section><h2>Setup</h2><p>{{ s }}</p></section>{% endif %}
+    {% if !cues.is_empty() %}
+    <section><h2>Cues</h2><ul>{% for c in cues %}<li>{{ c }}</li>{% endfor %}</ul></section>
+    {% endif %}
+    {% if !files.is_empty() %}
+    <section class="files">
+    {% for f in files %}
+      {% if f.video %}<video controls preload="metadata" src="/api/media/{{ f.name }}"></video>{% else %}<a href="/api/media/{{ f.name }}"><img src="/api/media/{{ f.name }}" alt="{{ name }}"></a>{% endif %}
+    {% endfor %}
+    </section>
+    {% endif %}
+  </div>
+  <section class="history">
+    <h2>History</h2>
+    {% if done.is_empty() %}
+    <p class="empty">Not done yet{% if looked_at > 0 %} in the last {{ looked_at }} sessions{% endif %}.</p>
+    {% else %}
+    <table class="rows">
+    {% for d in done %}
+      <tr>
+        <th>{{ d.date }}{% if let Some(p) = d.planned %}<span class="quiet small block">{{ p }}</span>{% endif %}</th>
+        <td>{% call m::chips(d.sets) %}{% endcall %}</td>
+      </tr>
+    {% endfor %}
+    </table>
+    {% endif %}
+  </section>
+</div>
 {% endblock %}
