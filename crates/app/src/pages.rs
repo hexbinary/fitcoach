@@ -14,6 +14,7 @@ use crate::enter;
 use crate::fail::AppError;
 use crate::list;
 use crate::phone;
+use crate::progress;
 use crate::strength;
 
 /// Sessions shown unless more are asked for.
@@ -208,12 +209,15 @@ struct ExercisePage {
     /// Their words, who, and when.
     clinician: Option<(String, String, String)>,
     files: Vec<FileView>,
+    /// The suggested next weight, and where the rule comes from.
+    next: Option<(String, &'static str)>,
+    chart: Option<Chart>,
     done: Vec<DoneView>,
     looked_at: u32,
 }
 
 /// One exercise: how to do it, and every session it was done in.
-pub(crate) fn exercise(folder: &DataFolder, id: &str) -> Result<String, AppError> {
+pub(crate) fn exercise(folder: &DataFolder, id: &str, today: Date) -> Result<String, AppError> {
     let raw = raw(folder)?;
     let unit = enter::weight_unit(&raw)?;
     let Some((_, exercise)) = phone::catalog(&raw)?.into_iter().find(|(i, _)| i == id) else {
@@ -222,6 +226,15 @@ pub(crate) fn exercise(folder: &DataFolder, id: &str) -> Result<String, AppError
         )));
     };
     let (mut history, up_to_date) = history(folder, unit)?;
+    let (mut next, mut chart) = (None, None);
+    if let Ok((reader, _)) = list::open(folder) {
+        let rows = reader.strength(sessions_looked_at())?.rows;
+        next = progress::all(&raw, &rows, unit, today)?
+            .remove(id)
+            .and_then(|p| p.next)
+            .map(|n| (progress::sentence(&n, unit), fitcoach_core::next::SOURCE));
+        chart = Chart::of(&progress::tops(&rows, id, unit), unit);
+    }
     let files = phone::files(&raw, &exercise)?
         .into_iter()
         .map(|name| FileView {
@@ -244,10 +257,96 @@ pub(crate) fn exercise(folder: &DataFolder, id: &str) -> Result<String, AppError
             .as_ref()
             .map(|c| (c.text.clone(), c.who.clone(), long_day(c.date))),
         files,
+        next,
+        chart,
         done: history.remove(id).unwrap_or_default(),
         looked_at: LOOKED_AT,
         name: exercise.name,
     })
+}
+
+const fn sessions_looked_at() -> Range {
+    Range {
+        since: None,
+        until: None,
+        limit: LOOKED_AT,
+    }
+}
+
+/// The heaviest working weight of each session, as a line over time.
+struct Chart {
+    unit: &'static str,
+    line: String,
+    dots: Vec<Dot>,
+    /// Heights and labels of the lightest and heaviest.
+    ticks: Vec<(String, String)>,
+    first: String,
+    last: String,
+}
+
+struct Dot {
+    x: String,
+    y: String,
+    label: String,
+}
+
+impl Chart {
+    /// Where the line is drawn, in the picture's own units.
+    const LEFT: f64 = 48.0;
+    const RIGHT: f64 = 585.0;
+    const TOP: f64 = 16.0;
+    const BOTTOM: f64 = 124.0;
+
+    /// Nothing for a single day: that is not a line.
+    fn of(tops: &[(Date, f64)], unit: Unit) -> Option<Self> {
+        let (first, last) = (tops.first()?.0, tops.last()?.0);
+        let days = |date: Date| f64::from((date - first).get_days());
+        let span = days(last);
+        if span <= 0.0 {
+            return None;
+        }
+        let low = tops.iter().map(|t| t.1).fold(f64::INFINITY, f64::min);
+        let high = tops.iter().map(|t| t.1).fold(f64::NEG_INFINITY, f64::max);
+        let height = |weight: f64| {
+            if high > low {
+                Self::BOTTOM - (weight - low) / (high - low) * (Self::BOTTOM - Self::TOP)
+            } else {
+                f64::midpoint(Self::TOP, Self::BOTTOM)
+            }
+        };
+        let dots: Vec<Dot> = tops
+            .iter()
+            .map(|(date, weight)| Dot {
+                x: format!(
+                    "{:.1}",
+                    Self::LEFT + days(*date) / span * (Self::RIGHT - Self::LEFT)
+                ),
+                y: format!("{:.1}", height(*weight)),
+                label: format!(
+                    "{}: {} {}",
+                    long_day(*date),
+                    strength::number(*weight),
+                    unit.name()
+                ),
+            })
+            .collect();
+        let mut ticks = vec![(format!("{:.1}", height(high)), strength::number(high))];
+        if high > low {
+            ticks.push((format!("{:.1}", height(low)), strength::number(low)));
+        }
+        Some(Self {
+            unit: unit.name(),
+            line: dots
+                .iter()
+                .map(|d| format!("{},{}", d.x, d.y))
+                .collect::<Vec<_>>()
+                .join(" "),
+            dots,
+            ticks,
+            first: long_day(first),
+            last: long_day(last),
+        })
+    }
 }
 
 /// A planned session, ready to show.
@@ -396,11 +495,7 @@ fn history(
     let Ok((reader, up_to_date)) = list::open(folder) else {
         return Ok((BTreeMap::new(), false));
     };
-    let rows = reader.strength(Range {
-        since: None,
-        until: None,
-        limit: LOOKED_AT,
-    })?;
+    let rows = reader.strength(sessions_looked_at())?;
     let mut found: BTreeMap<String, Vec<DoneView>> = BTreeMap::new();
     for row in &rows.rows {
         let mut by_exercise: BTreeMap<&str, Vec<String>> = BTreeMap::new();

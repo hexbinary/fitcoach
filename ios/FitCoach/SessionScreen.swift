@@ -117,6 +117,10 @@ struct ExerciseCard: View {
             ForEach(exercise.history, id: \.self) { line in
                 Text(line).font(.caption).foregroundStyle(.secondary)
             }
+            if let next = exercise.next {
+                // A default to consider: the plan's weight stays in the sets.
+                Text(next).font(.caption).foregroundStyle(.blue)
+            }
             ForEach(Array(exercise.sets.enumerated()), id: \.offset) { index, set in
                 SetRow(exercise: at, index: index, set: set, mode: exercise.mode,
                        load: exercise.load, unit: unit)

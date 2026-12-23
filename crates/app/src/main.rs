@@ -12,6 +12,7 @@ mod media;
 mod pages;
 mod paths;
 mod phone;
+mod progress;
 mod rebuild;
 mod serve;
 mod strength;
@@ -95,6 +96,14 @@ enum Command {
     Strength {
         #[command(flatten)]
         range: list::Asked,
+    },
+    /// Each weighted exercise: its last session, and a suggested next
+    /// weight with the reason. A default for whoever writes the plan; never
+    /// applied by itself.
+    Progress {
+        /// As of this day. Otherwise today.
+        #[arg(long, value_name = "YYYY-MM-DD")]
+        date: Option<Date>,
     },
     /// Make the list of activities and days again from the original data. A
     /// sync already does this at its end.
@@ -367,6 +376,10 @@ fn run(command: Command) -> Result<Outcome, AppError> {
         Command::Activities { range, sport } => Ok((list::activities(&folder, &range, sport)?, 0)),
         Command::Days { range } => Ok((list::days(&folder, &range)?, 0)),
         Command::Strength { range } => Ok((strength::sessions(&folder, &range)?, 0)),
+        Command::Progress { date } => {
+            let today = date.unwrap_or_else(|| jiff::ZonedDateTime::now().date());
+            Ok((progress::list(&folder, today)?, 0))
+        }
         Command::Rebuild => {
             let (value, good) = rebuild::rebuild(&folder, &existing(&folder)?)?;
             Ok((value, exit(good)))

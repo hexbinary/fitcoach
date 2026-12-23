@@ -10,6 +10,7 @@ mod days;
 mod garmin;
 mod json;
 mod merge;
+pub mod next;
 mod peloton;
 mod records;
 mod sport;

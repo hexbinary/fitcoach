@@ -161,7 +161,7 @@ pub(crate) fn line(set: &SetRow, unit: Unit) -> String {
 }
 
 /// Whole numbers without `.0`.
-fn number(value: f64) -> String {
+pub(crate) fn number(value: f64) -> String {
     let text = format!("{value:.1}");
     text.strip_suffix(".0").map_or(text.clone(), str::to_owned)
 }

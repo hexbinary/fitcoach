@@ -443,3 +443,75 @@ fn the_theme_switch_is_kept_in_a_cookie_and_goes_back() {
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     });
 }
+
+#[test]
+fn a_suggested_weight_reaches_the_phone_and_the_page() {
+    let server = Server::new();
+    run(async {
+        let (status, _) = server
+            .json(put_json(
+                "/api/logs/log-1",
+                &log("2030-03-04T19:00:00Z", 10),
+            ))
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        let next = async |date: &str| {
+            let (_, today) = server.json(get(&format!("/api/today?date={date}"))).await;
+            // Never inside the exercise: older installs refuse that.
+            assert_eq!(today["exercises"]["bench"].get("next"), None);
+            today["next"].clone()
+        };
+        // Nine of ten planned reps on the last set.
+        let after = next("2030-03-06").await;
+        let text = after["bench"].as_str().unwrap();
+        assert!(text.starts_with("Suggested: stay at 40 lb."), "{text}");
+        assert_eq!(after.get("side-plank"), None);
+        // Not from a session still to come, and not after a long break.
+        assert_eq!(next("2030-03-03").await, json!({}));
+        let late = next("2030-05-04").await;
+        assert!(
+            late["bench"]
+                .as_str()
+                .unwrap()
+                .starts_with("No suggested weight")
+        );
+
+        let mut full = log("2030-03-04T19:05:00Z", 10);
+        full["value"]["exercises"][0]["sets"][1]["reps"] = json!(10);
+        server.json(put_json("/api/logs/log-1", &full)).await;
+        let after = next("2030-03-06").await;
+        assert!(
+            after["bench"]
+                .as_str()
+                .unwrap()
+                .starts_with("Suggested: 45 lb.")
+        );
+
+        let today: Date = "2030-03-06".parse().unwrap();
+        let page = pages::exercise(&server.shared.folder, "bench", today).unwrap();
+        assert!(page.contains("Suggested: 45 lb."), "{page}");
+        assert!(page.contains("The plan decides"));
+        assert!(!page.contains("<svg"), "one session is not a line");
+        let mut earlier = log("2030-02-25T19:00:00Z", 10);
+        for (at, set) in ["2030-02-25T18:05:00Z", "2030-02-25T18:08:00Z"]
+            .iter()
+            .zip(0..)
+        {
+            let set: usize = set;
+            earlier["value"]["exercises"][0]["sets"][set]["at"] = json!(at);
+            earlier["value"]["exercises"][0]["sets"][set]["weight"] = json!(35.0);
+        }
+        let (status, answer) = server.json(put_json("/api/logs/log-0", &earlier)).await;
+        assert_eq!(status, StatusCode::OK, "{answer}");
+        let page = pages::exercise(&server.shared.folder, "bench", today).unwrap();
+        assert!(
+            page.contains("<title>Mon 25 Feb 2030: 35 lb</title>"),
+            "{page}"
+        );
+
+        let listed = crate::progress::list(&server.shared.folder, today).unwrap();
+        assert_eq!(listed["exercises"][0]["next"], "raise");
+        assert_eq!(listed["exercises"][0]["weight"], 45.0);
+        assert_eq!(listed["exercises"].as_array().unwrap().len(), 1);
+    });
+}

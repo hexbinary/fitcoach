@@ -112,6 +112,16 @@ h3 { font-size: 1.05rem; margin: 0; }
 .files img, .files video { width: 100%; border-radius: 8px; display: block; }
 .history .rows th { width: 10rem; white-space: nowrap; }
 
+.next { background: var(--strength-bg); border-radius: 8px; padding: .7rem .9rem; margin-bottom: 1.25rem; }
+.next p { margin: 0; }
+.chart { display: block; width: 100%; margin-bottom: 1.25rem; }
+.chart text { fill: var(--quiet); font-size: 12px; }
+.chart .grid { stroke: var(--line); }
+.chart polyline { fill: none; stroke: var(--strength); stroke-width: 2; stroke-linejoin: round; }
+.chart .dot { fill: var(--strength); stroke: var(--card); stroke-width: 2; }
+.chart .hit { fill: transparent; }
+.chart g:hover .dot { stroke: var(--ink); }
+
 /* Plans */
 .plans { display: grid; grid-template-columns: repeat(auto-fill, minmax(26rem, 1fr)); gap: .9rem; }
 .plan { background: var(--card); border: 1px solid var(--line); border-top: 3px solid var(--strength); border-radius: 12px; padding: 1rem 1.25rem .5rem; }

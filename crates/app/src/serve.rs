@@ -203,7 +203,11 @@ async fn exercise_page(
     Path(id): Path<String>,
     headers: HeaderMap,
 ) -> Response {
-    page(&headers, move || pages::exercise(&shared.folder, &id)).await
+    let today = jiff::ZonedDateTime::now().date();
+    page(&headers, move || {
+        pages::exercise(&shared.folder, &id, today)
+    })
+    .await
 }
 
 async fn plans_page(State(shared): State<Arc<Shared>>, headers: HeaderMap) -> Response {

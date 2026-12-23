@@ -4,13 +4,14 @@
 use std::collections::BTreeMap;
 
 use fitcoach_api::{Exercise, Media, PlannedSession, Unit, kind, read};
-use fitcoach_store::{Content, DataFolder, Range, RawStore, SetRow, Source};
+use fitcoach_store::{Content, DataFolder, Range, RawStore, SetRow, Source, StrengthRow};
 use jiff::civil::Date;
 use serde_json::{Value, json};
 
 use crate::enter;
 use crate::fail::AppError;
 use crate::list;
+use crate::progress;
 use crate::strength;
 
 /// Sessions looked through for each exercise's history.
@@ -19,6 +20,15 @@ const LOOKED_AT: u32 = 100;
 const HISTORY: usize = 2;
 /// Recent plans offered to start again from.
 const RECENT: usize = 12;
+
+/// The sessions history is taken from.
+pub(crate) const fn looked_at() -> Range {
+    Range {
+        since: None,
+        until: None,
+        limit: LOOKED_AT,
+    }
+}
 
 /// Everything the logging screen needs for a day, in one answer, so the
 /// phone can keep it and log with no signal.
@@ -47,8 +57,11 @@ pub(crate) fn today(folder: &DataFolder, date: Date) -> Result<Value, AppError> 
             recent.push(entry);
         }
     }
-    let (history, up_to_date) = history(folder, unit)?;
+    let (rows, up_to_date) = sessions(folder)?;
+    let history = history(&rows, unit);
+    let progress = progress::all(&raw, &rows, unit, date)?;
     let mut exercises = serde_json::Map::new();
+    let mut next = serde_json::Map::new();
     for (id, exercise) in catalog(&raw)? {
         if exercise.retired {
             continue;
@@ -56,6 +69,9 @@ pub(crate) fn today(folder: &DataFolder, date: Date) -> Result<Value, AppError> 
         let mut value =
             serde_json::to_value(&exercise).map_err(|err| AppError::internal(err.to_string()))?;
         value["history"] = history.get(&id).cloned().unwrap_or_else(|| json!([]));
+        if let Some(suggested) = progress.get(&id).and_then(|p| p.next.as_ref()) {
+            next.insert(id.clone(), progress::sentence(suggested, unit).into());
+        }
         value["pictures"] = json!(files(&raw, &exercise)?);
         exercises.insert(id, value);
     }
@@ -71,6 +87,9 @@ pub(crate) fn today(folder: &DataFolder, date: Date) -> Result<Value, AppError> 
         "planned": planned.iter().map(with_id).collect::<Vec<_>>(),
         "recent": recent.iter().map(with_id).collect::<Vec<_>>(),
         "exercises": exercises,
+        // Apart from the exercises: an app installed before this refuses
+        // fields it does not know in them.
+        "next": next,
     }))
 }
 
@@ -113,20 +132,20 @@ pub(crate) fn catalog(raw: &RawStore) -> Result<Vec<(String, Exercise)>, AppErro
         .collect())
 }
 
+/// Recent sessions, newest first, and whether the records are up to date.
+/// None when there are no records yet, which is not up to date.
+fn sessions(folder: &DataFolder) -> Result<(Vec<StrengthRow>, bool), AppError> {
+    let Ok((reader, up_to_date)) = list::open(folder) else {
+        return Ok((Vec::new(), false));
+    };
+    Ok((reader.strength(looked_at())?.rows, up_to_date))
+}
+
 /// The last sessions of each exercise, newest first: the day, each set in
 /// one short line, and the sets as numbers to start from.
-fn history(folder: &DataFolder, unit: Unit) -> Result<(BTreeMap<String, Value>, bool), AppError> {
-    // No records yet: no history, and saying so.
-    let Ok((reader, up_to_date)) = list::open(folder) else {
-        return Ok((BTreeMap::new(), false));
-    };
-    let rows = reader.strength(Range {
-        since: None,
-        until: None,
-        limit: LOOKED_AT,
-    })?;
+fn history(rows: &[StrengthRow], unit: Unit) -> BTreeMap<String, Value> {
     let mut found: BTreeMap<String, Vec<Value>> = BTreeMap::new();
-    for row in &rows.rows {
+    for row in rows {
         let mut by_exercise: BTreeMap<&str, Vec<&SetRow>> = BTreeMap::new();
         for set in &row.sets {
             if let Some(id) = set.exercise_id.as_deref() {
@@ -145,10 +164,7 @@ fn history(folder: &DataFolder, unit: Unit) -> Result<(BTreeMap<String, Value>, 
             }));
         }
     }
-    Ok((
-        found.into_iter().map(|(id, s)| (id, json!(s))).collect(),
-        up_to_date,
-    ))
+    found.into_iter().map(|(id, s)| (id, json!(s))).collect()
 }
 
 /// A set as numbers, in the athlete's unit, for filling in the next one.

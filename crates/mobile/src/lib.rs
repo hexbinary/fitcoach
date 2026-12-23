@@ -155,6 +155,8 @@ pub struct ExerciseView {
     pub note: Option<String>,
     /// The last sessions, each as `date: set, set`.
     pub history: Vec<String>,
+    /// The suggested next weight and why, a default.
+    pub next: Option<String>,
     /// Seconds to rest after each set.
     pub rest_s: u32,
     /// Its pictures and videos on the server, as `<sha256>.<ext>`.
@@ -262,6 +264,7 @@ struct Today {
     pictures: BTreeMap<String, Vec<String>>,
     history: BTreeMap<String, Vec<Before>>,
     lines: BTreeMap<String, Vec<String>>,
+    next: BTreeMap<String, String>,
 }
 
 #[derive(Debug)]
@@ -935,6 +938,8 @@ fn read_today(value: &Value, fetched_ms: i64) -> Result<Today, String> {
         pictures,
         history,
         lines,
+        // Not there from a server before this.
+        next: serde_json::from_value(value["next"].clone()).unwrap_or_default(),
     })
 }
 
@@ -968,6 +973,7 @@ fn view(session: &Session, today: Option<&Today>) -> SessionView {
                 }),
                 note: doing.note.clone(),
                 history: get(today.map(|t| &t.lines)),
+                next: today.and_then(|t| t.next.get(&doing.exercise)).cloned(),
                 rest_s: session.rest(at),
                 pictures: get(today.map(|t| &t.pictures)),
                 files: u32::try_from(doing.media.len()).unwrap_or(u32::MAX),

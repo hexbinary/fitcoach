@@ -31,6 +31,18 @@
     {% endif %}
   </div>
   <section class="history">
+    {% if let Some((text, source)) = next %}
+    <div class="next"><p>{{ text }}</p><p class="quiet small">This is {{ source }}.</p></div>
+    {% endif %}
+    {% if let Some(c) = chart %}
+    <h2>Heaviest set each session, {{ c.unit }}</h2>
+    <svg class="chart" viewBox="0 0 600 152" role="img" aria-label="Heaviest working weight each session, from {{ c.first }} to {{ c.last }}. The sets are in the table below.">
+      {% for (y, label) in c.ticks %}<line class="grid" x1="48" x2="585" y1="{{ y }}" y2="{{ y }}"/><text x="38" y="{{ y }}" dy="4" text-anchor="end">{{ label }}</text>{% endfor %}
+      <polyline points="{{ c.line }}"/>
+      {% for d in c.dots %}<g><title>{{ d.label }}</title><circle class="hit" cx="{{ d.x }}" cy="{{ d.y }}" r="14"/><circle class="dot" cx="{{ d.x }}" cy="{{ d.y }}" r="4.5"/></g>{% endfor %}
+      <text x="48" y="148">{{ c.first }}</text><text x="585" y="148" text-anchor="end">{{ c.last }}</text>
+    </svg>
+    {% endif %}
     <h2>History</h2>
     {% if done.is_empty() %}
     <p class="empty">Not done yet{% if looked_at > 0 %} in the last {{ looked_at }} sessions{% endif %}.</p>

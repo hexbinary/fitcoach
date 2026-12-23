@@ -31,6 +31,7 @@ fn today() -> Vec<u8> {
                 "pictures": [format!("{}.jpg", "b".repeat(64))],
             },
         },
+        "next": { "bench": "Suggested: 37.5 lb." },
     })
     .to_string()
     .into_bytes()
@@ -54,6 +55,12 @@ fn a_session_survives_the_app_closing() {
     let session = core.session().unwrap();
     assert_eq!(session.done_sets, 1);
     assert_eq!(session.exercises[0].history, ["2030-02-20: 35 lb × 8 @2"]);
+    assert_eq!(
+        session.exercises[0].next.as_deref(),
+        Some("Suggested: 37.5 lb.")
+    );
+    // Shown, never applied: the plan's weight stays.
+    assert_eq!(session.exercises[0].sets[0].weight, Some(40.0));
     assert_eq!(session.exercises[0].cues, ["Shoulders down"]);
     assert_eq!(session.exercises[0].pictures.len(), 1);
     assert_eq!(core.today().unwrap().date, "2030-02-25");

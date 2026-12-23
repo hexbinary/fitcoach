@@ -71,7 +71,7 @@ computer, or the Tailscale address from another. The pages only read.
 |---|---|
 | `/` | Strength and physio sessions, newest first, each set in one line. `?shown=40` shows more |
 | `/exercises` | The catalog, with when each was last done |
-| `/exercises/{id}` | How to do it, a clinician's instruction word for word, its pictures, and every session it was done in |
+| `/exercises/{id}` | How to do it, a clinician's instruction word for word, its pictures, the [suggested next weight](next-weight.md), its heaviest set over time, and every session it was done in |
 | `/plans` | Plans from today on, and the most recent earlier ones |
 
 They run no scripts and load nothing from other sites.
@@ -84,7 +84,7 @@ with 422 for what was asked and 500 for the program's own failures.
 | Route | What |
 |---|---|
 | `GET /api/health` | Version, records, last sync |
-| `GET /api/today?date=YYYY-MM-DD` | That day's plans, recent plans to start again from, and the catalog with each exercise's last two sessions |
+| `GET /api/today?date=YYYY-MM-DD` | That day's plans, recent plans to start again from, and the catalog with each exercise's last two sessions, and [suggested next weights](next-weight.md) |
 | `PUT /api/logs/{id}` | A log: `{"saved_at": "...", "value": {...}}`. Sending it again is harmless |
 | `PUT /api/plans/{id}` | A planned session, the same way |
 | `PUT /api/media/{sha256}.{ext}` | An image or video the athlete made; refused if the checksum doesn't match |
