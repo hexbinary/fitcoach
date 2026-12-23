@@ -11,7 +11,9 @@ use jiff::civil::Date;
 use jiff::{SignedDuration, Timestamp};
 use serde_json::Value;
 
-use crate::run::{Halt, Options, ReadError, Report, Run, days_after, list, utc_day};
+use crate::run::{
+    Halt, Options, RECHECK_RECENT, ReadError, Report, Run, days_after, list, utc_day,
+};
 
 const PAGE: u32 = 100;
 /// A server that never sends a short page must not keep us busy for ever.
@@ -33,6 +35,8 @@ pub enum GarminAsk {
     UserSettings,
     /// The account's devices, with the day each was registered.
     Devices,
+    /// The device that last uploaded, and when.
+    LastUpload,
     /// Heart-rate zones per sport.
     HrZones,
     /// Garmin's exercise list: two public files, as connectstack reads
@@ -92,6 +96,11 @@ impl Garmin for Client {
             Ask::Devices => many(
                 self.devices().await?,
                 connectstack::devices::Device::into_object,
+            ),
+            Ask::LastUpload => maybe(
+                self.device_last_used()
+                    .await?
+                    .map(connectstack::devices::LastUsedDevice::into_object),
             ),
             Ask::HrZones => many(
                 self.hr_zones().await?,
@@ -238,6 +247,10 @@ async fn everything(
     if run.older_than("exercise_catalog", "garmin", WEEKLY)? {
         let read = garmin.read(GarminAsk::ExerciseCatalog);
         run.ask("exercise_catalog", "garmin", read).await?;
+    }
+    if run.older_than("last_upload", "self", RECHECK_RECENT)? {
+        let read = garmin.read(GarminAsk::LastUpload);
+        run.ask("last_upload", "self", read).await?;
     }
     let activities = activities(garmin, run).await?;
     let wellness = first_wellness_day(garmin, run).await?;

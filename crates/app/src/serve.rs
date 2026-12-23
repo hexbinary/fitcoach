@@ -188,8 +188,9 @@ async fn sessions_page(
     Query(asked): Query<Shown>,
     headers: HeaderMap,
 ) -> Response {
+    let now = jiff::ZonedDateTime::now();
     page(&headers, move || {
-        pages::sessions(&shared.folder, asked.shown)
+        pages::sessions(&shared.folder, asked.shown, &now)
     })
     .await
 }

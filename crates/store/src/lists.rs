@@ -135,6 +135,16 @@ impl RecordReader {
         Ok(Listed { found, rows })
     }
 
+    /// The last day with watch data, as `2030-03-04`.
+    ///
+    /// # Errors
+    ///
+    /// If the database refuses.
+    pub fn last_watch_day(&self) -> Result<Option<String>, RecordError> {
+        let query = "select max(date) from day where has_watch_data";
+        Ok(self.db.query_row(query, [], |row| row.get(0))?)
+    }
+
     /// Lists days, also those with only a weigh-in.
     ///
     /// # Errors

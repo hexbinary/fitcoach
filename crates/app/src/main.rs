@@ -17,6 +17,7 @@ mod rebuild;
 mod serve;
 mod strength;
 mod sync;
+mod watch;
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -25,7 +26,7 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use fitcoach_api::{By, FORMAT, SETTINGS_ITEM, Unit, kind};
 use fitcoach_core::Sport;
-use fitcoach_store::{DataFolder, MediaStore, RawStore, Source, Verified};
+use fitcoach_store::{DataFolder, MediaStore, RawStore, RecordReader, Source, Verified};
 use jiff::Timestamp;
 use jiff::civil::Date;
 use serde_json::{Value, json};
@@ -577,6 +578,9 @@ fn status(folder: &DataFolder) -> Result<Outcome, AppError> {
             json!({ "version": raw.version(), "contents": counts.contents, "sources": sources })
         }
     };
+    let reader = RecordReader::open(folder)?;
+    let now = jiff::ZonedDateTime::now();
+    let watch = watch::Watch::look(store.as_ref(), reader.as_ref(), &now)?;
     Ok((
         json!({
             "version": env!("CARGO_PKG_VERSION"),
@@ -585,6 +589,7 @@ fn status(folder: &DataFolder) -> Result<Outcome, AppError> {
             "raw": raw,
             "records": rebuild::last(folder, store.as_ref())?,
             "last_sync": sync::last(folder),
+            "watch": watch.object(),
         }),
         0,
     ))

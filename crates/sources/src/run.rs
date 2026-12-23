@@ -17,7 +17,7 @@ const SETTLES_AFTER_DAYS: i64 = 7;
 const RECHECK: SignedDuration = SignedDuration::from_hours(12);
 /// And for today and yesterday. Short, but not zero: a sync that is stopped
 /// and started again must get further than the last one.
-const RECHECK_RECENT: SignedDuration = SignedDuration::from_mins(10);
+pub(crate) const RECHECK_RECENT: SignedDuration = SignedDuration::from_mins(10);
 /// This many failures in a row means the service is down or has changed.
 const FAILURES_IN_A_ROW: u32 = 5;
 /// How many problems are named in the report; all are counted.

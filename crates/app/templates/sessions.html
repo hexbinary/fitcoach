@@ -4,6 +4,7 @@
 {% block page %}on-sessions{% endblock %}
 {% block content %}
 {% include "stale.html" %}
+{% if let Some(w) = watch %}<p class="stale">{{ w }}</p>{% endif %}
 <div class="head">
   <h1>Sessions</h1>
   <p class="quiet">Newest first · {{ sessions.len() }} of {{ found }} · weights in {{ unit }}</p>

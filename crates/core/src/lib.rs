@@ -15,6 +15,7 @@ mod peloton;
 mod records;
 mod sport;
 mod strength;
+pub mod watch;
 
 pub use garmin::suggestions as garmin_suggestions;
 pub use records::{Activity, Day, Issue, Raw, RawItem, Recording, Records, Sleep, WeighIn};

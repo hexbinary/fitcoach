@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use askama::Template;
 use fitcoach_api::{Exercise, Kind, Load, Mode, PlannedExercise, Unit};
 use fitcoach_store::{DataFolder, Range, RawStore, StrengthRow};
+use jiff::ZonedDateTime;
 use jiff::civil::Date;
 
 use crate::enter;
@@ -16,6 +17,7 @@ use crate::list;
 use crate::phone;
 use crate::progress;
 use crate::strength;
+use crate::watch::Watch;
 
 /// Sessions shown unless more are asked for.
 pub(crate) const SHOWN: u32 = 20;
@@ -63,6 +65,8 @@ struct GroupView {
 #[template(path = "sessions.html")]
 struct SessionsPage {
     up_to_date: bool,
+    /// Said when watch data has stopped coming in.
+    watch: Option<String>,
     unit: &'static str,
     found: u64,
     sessions: Vec<SessionView>,
@@ -71,7 +75,11 @@ struct SessionsPage {
 }
 
 /// Strength and physio sessions, newest first.
-pub(crate) fn sessions(folder: &DataFolder, shown: Option<u32>) -> Result<String, AppError> {
+pub(crate) fn sessions(
+    folder: &DataFolder,
+    shown: Option<u32>,
+    now: &ZonedDateTime,
+) -> Result<String, AppError> {
     let limit = shown.unwrap_or(SHOWN).clamp(1, MOST);
     let (reader, up_to_date) = list::open(folder)?;
     let unit = unit(folder)?;
@@ -82,8 +90,11 @@ pub(crate) fn sessions(folder: &DataFolder, shown: Option<u32>) -> Result<String
     })?;
     let shown = u64::try_from(listed.rows.len()).unwrap_or(u64::MAX);
     let more = (listed.found > shown && limit < MOST).then(|| (limit * 2).min(MOST));
+    let raw = RawStore::open_existing(folder)?;
+    let watch = Watch::look(raw.as_ref(), Some(&reader), now)?;
     render(&SessionsPage {
         up_to_date,
+        watch: watch.notice(),
         unit: unit.name(),
         found: listed.found,
         sessions: listed.rows.iter().map(|row| session(row, unit)).collect(),
