@@ -36,12 +36,16 @@ enum Kept {
 
 #[derive(Deserialize)]
 struct GarminSettings {
+    /// Names the Keychain entry, so only macOS reads it.
+    #[cfg(target_os = "macos")]
     username: String,
     store: Kept,
 }
 
 #[derive(Deserialize)]
 struct PelotonSettings {
+    /// Names the Keychain entry, so only macOS reads it.
+    #[cfg(target_os = "macos")]
     username: String,
     client_id: String,
     user_agent: String,
