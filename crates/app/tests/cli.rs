@@ -525,3 +525,67 @@ fn gaps_say_how_long_and_what_is_unknown() {
     assert_eq!(rides["gaps"][0]["weekly_before"], serde_json::Value::Null);
     assert_eq!(list(&["--min-days", "0"]).status.code(), Some(2));
 }
+
+#[test]
+fn recovery_is_unknown_with_too_few_nights_and_leaves_out_doubtful_values() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().join("data");
+    athlete(&home, &tmp.path().join("landing"));
+    let on = |day: &str| {
+        let out = fitcoach(&home, &["recovery", "--date", day]);
+        assert!(out.stdout.len() < 1_000, "{} bytes", out.stdout.len());
+        json(&out.stdout)
+    };
+    let end = on("2030-01-30");
+    assert_eq!(end["last_watch_day"], "2030-01-30");
+    // One night was recorded. The heart rate of 130 on the 28th is doubtful.
+    assert_eq!(
+        end["sleep_min"],
+        serde_json::json!({
+            "latest": { "date": "2030-01-30", "value": 450 },
+            "recent": { "nights": 1, "median": null },
+            "usual": { "nights": 0, "median": null, "low": null, "high": null },
+        })
+    );
+    assert_eq!(
+        end["resting_hr"],
+        serde_json::json!({
+            "latest": { "date": "2030-01-30", "value": 50 },
+            "recent": { "nights": 6, "median": 50 },
+            "usual": { "nights": 23, "median": null, "low": null, "high": null },
+        })
+    );
+    // A month later those are the usual, except the one that is doubtful:
+    // 29 are not enough.
+    let later = on("2030-02-28");
+    assert_eq!(later["resting_hr"]["recent"]["nights"], 0);
+    assert_eq!(later["resting_hr"]["usual"]["nights"], 29);
+    assert_eq!(
+        later["resting_hr"]["usual"]["median"],
+        serde_json::Value::Null
+    );
+}
+
+#[test]
+fn a_watch_that_measured_nothing_does_not_count_as_worn() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (home, landing) = (tmp.path().join("data"), tmp.path().join("landing"));
+    athlete(&home, &landing);
+    let week = || {
+        let out = fitcoach(&home, &["weeks", "--date", "2030-02-02", "--limit", "1"]);
+        json(&out.stdout)["weeks"][0]["watch_days"].clone()
+    };
+    assert_eq!(week(), 2);
+    // Garmin says there is data, and there is none. The next day there is.
+    for (day, steps) in [("2030-02-01", 0), ("2030-02-02", 50)] {
+        let dir = landing.join("garmin/daily_summary").join(day);
+        std::fs::create_dir_all(&dir).unwrap();
+        let value = serde_json::json!({ "includesWellnessData": true, "totalSteps": steps });
+        let bytes = zstd::bulk::compress(value.to_string().as_bytes(), 3).unwrap();
+        std::fs::write(dir.join("2030-03-01T00-00-00.000Z.json.zst"), bytes).unwrap();
+    }
+    for args in [&["import-v2", landing.to_str().unwrap()][..], &["rebuild"]] {
+        assert!(fitcoach(&home, args).status.success());
+    }
+    assert_eq!(week(), 3);
+}

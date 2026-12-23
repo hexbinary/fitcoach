@@ -42,6 +42,7 @@ fitcoach activities --sport run  # your latest activities, of one sport or all
 fitcoach days --since 2030-01-01 # sleep, HRV, resting heart rate and weight by day
 fitcoach weeks                   # sessions and minutes by sport, week by week
 fitcoach gaps                    # breaks in training, and the weeks before and after
+fitcoach recovery                # sleep, HRV and resting heart rate next to your usual
 fitcoach exercise list           # your exercise catalog
 fitcoach strength                # strength and physio sessions, set by set
 fitcoach progress                # a suggested next weight per exercise, with the reason

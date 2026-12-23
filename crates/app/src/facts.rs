@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use clap::Args;
 use fitcoach_core::Sport;
 use fitcoach_core::gaps::{self, Gap};
+use fitcoach_core::recovery::{Recovery, recovery};
 use fitcoach_core::weeks::{self, Session, Total, Week};
 use fitcoach_store::{DataFolder, RawStore, RecordReader, Source};
 use jiff::civil::Date;
@@ -202,6 +203,65 @@ fn weekly(sum: &Total) -> Value {
         value["without_time"] = list::rounded(f64::from(sum.without_time) / weeks, 1);
     }
     value
+}
+
+/// The last nights next to the usual ones.
+pub(crate) fn nights(folder: &DataFolder, day: Date, zone: &TimeZone) -> Result<Value, AppError> {
+    let (reader, up_to_date) = list::open(folder)?;
+    let (mut sleep, mut hrv, mut resting) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+    for night in reader.nights(day)? {
+        let date: Date = night
+            .date
+            .parse()
+            .map_err(|_| AppError::internal("a record has an unknown date"))?;
+        sleep.extend(night.sleep_s.map(|s| (date, whole(s) / 60.0)));
+        hrv.extend(night.hrv_ms.map(|ms| (date, ms)));
+        resting.extend(night.resting_hr.map(|hr| (date, whole(hr))));
+    }
+    // Nights come from Garmin alone.
+    let asked = match RawStore::open_existing(folder)? {
+        Some(raw) => raw
+            .last_fetches(Source::Garmin, "daily_summary")?
+            .into_values()
+            .max(),
+        None => None,
+    };
+    let known = asked.map(|at| at.to_zoned_datetime(zone.clone()).date().min(day));
+    let mut value = json!({
+        "up_to_date": up_to_date,
+        "date": day,
+        "known_through": known,
+        "last_watch_day": watch_days(&reader, day)?.last(),
+        "sleep_min": night(&recovery(&sleep, day)),
+        "hrv_ms": night(&recovery(&hrv, day)),
+        "resting_hr": night(&recovery(&resting, day)),
+    });
+    if unfinished(folder).iter().any(|source| source == "garmin") {
+        value["last_sync_unfinished"] = json!(["garmin"]);
+    }
+    Ok(value)
+}
+
+#[allow(
+    clippy::cast_precision_loss,
+    reason = "seconds in a night, or a heart rate"
+)]
+const fn whole(number: i64) -> f64 {
+    number as f64
+}
+
+fn night(found: &Recovery) -> Value {
+    let short = |value: f64| list::rounded(value, 0);
+    json!({
+        "latest": found.latest.map(|(date, value)| json!({ "date": date, "value": short(value) })),
+        "recent": { "nights": found.recent_nights, "median": found.recent.map(short) },
+        "usual": {
+            "nights": found.usual_nights,
+            "median": found.usual.map(|usual| short(usual.median)),
+            "low": found.usual.map(|usual| short(usual.low)),
+            "high": found.usual.map(|usual| short(usual.high)),
+        },
+    })
 }
 
 fn by_sport(sports: &BTreeMap<Sport, Total>) -> Value {

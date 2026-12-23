@@ -82,6 +82,19 @@ pub struct SessionRow {
     pub possible_duplicate: bool,
 }
 
+/// What recovery needs of one day. `None` is unknown or doubtful.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NightRow {
+    /// The day the night ended.
+    pub date: String,
+    /// Seconds asleep.
+    pub sleep_s: Option<i64>,
+    /// Heart rate variability, in milliseconds.
+    pub hrv_ms: Option<f64>,
+    /// Resting heart rate.
+    pub resting_hr: Option<i64>,
+}
+
 /// Between the parts of a list in one column. Not in any id or reason.
 const BREAK: char = '\n';
 
@@ -179,16 +192,48 @@ impl RecordReader {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
-    /// Every day up to a day on which a watch recorded anything, as
-    /// `2030-03-04`.
+    /// Every day up to a day, oldest first, without its doubtful values.
+    ///
+    /// # Errors
+    ///
+    /// If the database refuses.
+    pub fn nights(&self, until: Date) -> Result<Vec<NightRow>, RecordError> {
+        let trusted = |field: &str| {
+            format!(
+                "case when exists (select 1 from issue
+                     where about = day.date and field = '{field}') then null else {field} end"
+            )
+        };
+        let mut query = self.db.prepare(&format!(
+            "select date, {}, {}, {} from day where date <= ?1 order by date",
+            trusted("sleep_s"),
+            trusted("hrv_ms"),
+            trusted("resting_hr"),
+        ))?;
+        let rows = query.query_map([until.to_string()], |row| {
+            Ok(NightRow {
+                date: row.get(0)?,
+                sleep_s: row.get(1)?,
+                hrv_ms: row.get(2)?,
+                resting_hr: row.get(3)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Every day up to a day on which a watch measured something, as
+    /// `2030-03-04`. Garmin also marks days as having watch data when nothing
+    /// was measured, such as with the watch in a drawer: those are left out.
     ///
     /// # Errors
     ///
     /// If the database refuses.
     pub fn watch_days(&self, until: Date) -> Result<Vec<String>, RecordError> {
-        let mut query = self
-            .db
-            .prepare("select date from day where has_watch_data and date <= ?1 order by date")?;
+        let mut query = self.db.prepare(
+            "select date from day where has_watch_data and date <= ?1
+                   and coalesce(steps, resting_hr, hrv_ms, sleep_s) is not null
+                 order by date",
+        )?;
         let days = query.query_map([until.to_string()], |row| row.get(0))?;
         Ok(days.collect::<Result<_, _>>()?)
     }

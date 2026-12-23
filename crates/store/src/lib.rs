@@ -12,7 +12,9 @@ mod raw;
 mod records;
 
 pub use folder::{DataFolder, FolderError};
-pub use lists::{ActivityRow, DayRow, ExerciseRow, Listed, Range, SessionRow, SetRow, StrengthRow};
+pub use lists::{
+    ActivityRow, DayRow, ExerciseRow, Listed, NightRow, Range, SessionRow, SetRow, StrengthRow,
+};
 pub use media::{MediaError, MediaStore, Stored};
 pub use raw::{
     Batch, Content, Counts, Fetch, Fetched, Forget, Forgot, Problem, RawError, RawStore, Recorded,

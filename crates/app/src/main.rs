@@ -113,6 +113,14 @@ enum Command {
         #[arg(long, value_parser = clap::value_parser!(u32).range(1..=365))]
         min_days: Option<u32>,
     },
+    /// Sleep, HRV and resting heart rate: the median of the last 7 nights,
+    /// next to the 60 before them and the range most of those were in. Only
+    /// numbers, no judgement. With too few nights a value is unknown.
+    Recovery {
+        /// As of this day. Otherwise today.
+        #[arg(long, value_name = "YYYY-MM-DD")]
+        date: Option<Date>,
+    },
     /// List strength and physio sessions, newest first, each set in one
     /// short line in the athlete's weight unit.
     Strength {
@@ -411,6 +419,11 @@ fn run(command: Command) -> Result<Outcome, AppError> {
             let (today, zone) = (now.date(), now.time_zone());
             let value = facts::gaps(&folder, &asked, sport, min_days, today, zone)?;
             Ok((value, 0))
+        }
+        Command::Recovery { date } => {
+            let now = jiff::ZonedDateTime::now();
+            let day = date.unwrap_or_else(|| now.date());
+            Ok((facts::nights(&folder, day, now.time_zone())?, 0))
         }
         Command::Strength { range } => Ok((strength::sessions(&folder, &range)?, 0)),
         Command::Progress { date } => {
