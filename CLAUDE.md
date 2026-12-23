@@ -10,7 +10,8 @@ their conventions (toolchain, lints, tests, CI, dependency policy, agent-first
 CLI) unless an ADR here says otherwise.
 
 ## Personal data never enters this repository
-It will be public. This covers code, tests, docs, examples and commit messages.
+It is public, at github.com/hexbinary/fitcoach: a push cannot be taken back.
+This covers code, tests, docs, examples and commit messages.
 - No real training numbers, dates of real workouts, health details, names,
   account ids or locations. Use the synthetic athlete or invented values.
 - Write up findings from real data in general terms. The numbers go in the
@@ -21,6 +22,7 @@ It will be public. This covers code, tests, docs, examples and commit messages.
 - The pre-commit hook checks file types, not text: read the diff for personal
   details before every commit. Never bypass the hook. If `git config
   core.hooksPath` is not `.githooks`, set it.
+- Before a push, check every commit in it the same way, messages included.
 
 ## What we are building
 - **A loop, not a data platform:** aim, plan, today, do, how did it go, adapt.
@@ -71,11 +73,14 @@ One program, `fitcoach`, from a workspace of small crates:
   `RULES` when the same raw data would give other records.
 - `crates/app`: the program. Connects the others; no calculations in it.
   `fitcoach serve` is part of it (ADR-0005): the phone and the browser
-  call the same functions as the commands.
+  call the same functions as the commands. The laptop pages are drawn here
+  from `templates/` with askama: read only, no scripts, nothing from other
+  sites.
 - `crates/mobile`: the phone app's Rust core (ADR-0006): the session being
   logged, the queue of unsent logs, and the client for `fitcoach serve`.
 - `ios/`: the iPhone app's SwiftUI screens and its XcodeGen spec. Kept out
-  of `make check`; built with `make ios`.
+  of `make check`; built with `make ios`, checked with `make ios-sim`.
+  Installing needs the owner: signing fails from an agent's shell.
 - `crates/sources`: live sync from Garmin and Peloton into the raw store
   (ADR-0002). Only reads, and cannot log in.
 
@@ -86,6 +91,10 @@ Debug builds default to the `fitcoach-dev` data folder. Never point
 - Decisions go in `docs/adr/` as numbered ADRs, starting with the first one
   made; never edit an accepted one. When a decision changes the plan, update
   `docs/plan.md` in the same commit.
+- When a step is finished, update "Where it stands" in `docs/plan.md` and
+  what the README says the program can do, in the same commit.
+- The phone's installed app may be older than the server: never add a field
+  inside an exercise in `/api/today` (`docs/iphone.md`).
 - Commit by hand with clear messages; no autocommit. Push only when asked.
 - `make check` (fmt, clippy with `-D warnings`, nextest and doctests,
   `cargo doc`, `cargo deny`) must pass before a commit.

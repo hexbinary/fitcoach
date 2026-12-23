@@ -35,8 +35,8 @@ Principles 4 to 7 each answer a defect the v2 audit demonstrated.
 ### A · Foundation
 | # | Module | Owns | Notes |
 |---|---|---|---|
-| A1 | Storage | SQLite, migrations, transactions | `fitcoach.db`: calculated results and what the athlete enters |
-| A2 | Raw store | Original Garmin and Peloton data, append-only | `raw.db`, see [ADR-0001](adr/0001-raw-store.md) |
+| A1 | Storage | SQLite, migrations, transactions | `fitcoach.db`: calculated results, all rebuilt from `raw.db` |
+| A2 | Raw store | Original Garmin and Peloton data and what the athlete enters, append-only | `raw.db`, see [ADR-0001](adr/0001-raw-store.md) and [ADR-0004](adr/0004-entered-data.md) |
 | A3 | Time | Time zones, wake dates, training weeks, "today" | An injected clock, so every date rule can be tested |
 | A4 | Config and secrets | Paths, settings, credentials | Reuse the stores in spinstack and connectstack |
 | A5 | Jobs | Schedule, retries, catch-up after sleep or downtime | One background process |
@@ -77,14 +77,14 @@ Principles 4 to 7 each answer a defect the v2 audit demonstrated.
 | D2 | Activity metrics | Zones, smoothed pace and grade, power at a given HR, pace at a given HR, running dynamics, class compliance | |
 | D3 | Load and fitness | TRIMP, weekly load, ATL/CTL/TSB | Spec in [training-load.md](training-load.md) |
 | D4 | Recovery trends | Sleep, HRV, resting HR, weight | |
-| D5 | Strength and physio progress | History per exercise, streaks | |
+| D5 | Strength and physio progress | History per exercise, the heaviest set over time | No streaks: see [plan.md](plan.md#what-were-leaving-out) |
 
 ### E · Rules
 | # | Module | Owns | Notes |
 |---|---|---|---|
 | E1 | Readiness | go / caution / rest, or **unknown**, with reasons | |
 | E2 | Plan matching | Which activity fulfils which slot | One activity fulfils one slot |
-| E3 | Progression | Next strength and physio dose | Aware of easy weeks |
+| E3 | Progression | Next strength and physio dose | A default for weights exists ([next-weight.md](next-weight.md)); it does not know about easy weeks yet |
 | E4 | Safety gates | Checks that must pass before a session | Set per athlete; a missing check is not a pass |
 | E5 | Class vetting | Peloton class against the athlete's constraints | |
 | E6 | Due today | Loops, check-ins, verdicts and results that are owed | Feeds the briefing and push |
@@ -118,8 +118,9 @@ The session is then logged against that plan (C6), which sets the next progressi
 | G3 | CLI | Everything, scriptable | Same conventions as spinstack |
 | G4 | MCP server | A small set of tools for Claude | v2 had 73 tools; tool definitions cost tokens too |
 | G5 | Push notifications (your item 5) | Morning plan, due items, sync failures | Deduplicated, quiet hours, **no health details in the message** |
-| G6 | Web dashboard | Charts, plan, logging from the phone | Later |
+| G6 | Laptop pages | Sessions, exercises with charts, plans | Read only, drawn by `fitcoach serve` ([serve.md](serve.md)) |
 | G7 | Coaching skill | Persona and workflows: daily check-in, weekly review, save notes | The only part that is prompt, not code |
+| G8 | iPhone app | Logging strength and physio, offline | [ADR-0006](adr/0006-iphone-app.md), [iphone.md](iphone.md) |
 
 ## Build order
 

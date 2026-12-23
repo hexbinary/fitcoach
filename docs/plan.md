@@ -136,6 +136,19 @@ The test: **would we need this whatever the loop looks like?** Everything on the
 | Exercise catalog, strength and physio logs, the logging screen | Progression beyond a labelled default |
 | The server and the phone app around logging | The phone app's daily screens and messages |
 
+### Where it stands
+As of 2026-12-23. Update this with every step.
+
+| Step | State |
+|---|---|
+| B1, B2, B3a, S1 | Done |
+| S2 · Logging on the phone | Built. Done once a real session has been logged in the gym and joined its watch recording |
+| S3 · Strength history | Built: suggested next weight, laptop pages with a chart per exercise |
+| Late watch uploads | Built, outside the steps: a gap of any length fills in ([ADR-0008](adr/0008-late-watch-uploads.md)), and the pages and `status` say when watch data has stopped |
+| Hourly sync | Not set up. `fitcoach sync` is run by hand |
+| B3b · Analytics | Next |
+| B4, B5, L1 to L3 | Not started |
+
 ### Build track
 Each step is small, tested, and used by an eval or the learn track before the next one grows.
 

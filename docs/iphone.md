@@ -30,3 +30,18 @@ General > VPN & Device Management, then your Apple ID, then Trust.
 
 In the app's Settings, enter the address `tailscale serve status` shows for
 `fitcoach serve` (see `serve.md`) and tap Check.
+
+## When it doesn't install
+
+- **Xcode seems stuck copying from the phone.** After an iOS update it first
+  copies several GB of system files, once per version. Leave it, with the
+  phone unlocked; a cable is faster.
+- **The phone shows as "unavailable" over Wi-Fi.** Use a cable. If only this
+  Mac cannot reach the phone (`ping` fails, but works from another
+  computer), restart the Mac before touching the router.
+
+## Older installs and newer servers
+
+An installed app is often older than the server. It refuses fields it does
+not know inside an exercise, so anything new in `/api/today` goes under its
+own top-level name, as `next` does.

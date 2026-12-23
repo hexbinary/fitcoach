@@ -74,9 +74,9 @@ computer, or the Tailscale address from another. The pages only read.
 | `/exercises/{id}` | How to do it, a clinician's instruction word for word, its pictures, the [suggested next weight](next-weight.md), its heaviest set over time, and every session it was done in |
 | `/plans` | Plans from today on, and the most recent earlier ones |
 
-The first page also says when watch data has stopped coming in: when
-neither today nor yesterday has any, with the last upload to Garmin and which device
-it came from. `fitcoach status` has the same under `watch`. If fitcoach itself
+The first page also says when watch data has stopped coming in: when neither
+today nor yesterday has any, with the last upload to Garmin and the device it
+came from. `fitcoach status` has the same under `watch`. If fitcoach itself
 has not synced since, it says that instead.
 
 They run no scripts and load nothing from other sites.

@@ -2,7 +2,7 @@
 
 A personal endurance and strength coach you run for yourself, written in Rust. It keeps your training data on your own machine, runs the daily loop in plain code, and works with your own Claude for the conversations.
 
-Status: early. The workspace exists; the coach doesn't yet.
+Status: early. It syncs Garmin and Peloton, keeps clean records, and logs strength and physio from an iPhone app, with pages for a laptop. The coaching itself isn't built yet: see [where it stands](docs/plan.md#where-it-stands).
 
 ## Sources
 - **Garmin** through [connectstack](https://github.com/hexbinary/connectstack)
@@ -27,8 +27,11 @@ Needs stable Rust. `make tools` installs the two extra cargo commands, and `make
 |---|---|
 | `crates/store` | Where a person's data is kept |
 | `crates/sources` | Brings in data from Garmin and Peloton |
+| `crates/api` | The formats of what a person enters |
 | `crates/core` | What is worked out from that data |
-| `crates/app` | The `fitcoach` program |
+| `crates/app` | The `fitcoach` program, with its server and laptop pages |
+| `crates/mobile` | The iPhone app's Rust core |
+| `ios/` | The iPhone app's screens |
 
 What the program can do so far:
 
@@ -37,11 +40,17 @@ fitcoach status                  # where your data is, and how much
 fitcoach sync                    # bring in what is new from Garmin and Peloton
 fitcoach activities --sport run  # your latest activities, of one sport or all
 fitcoach days --since 2030-01-01 # sleep, HRV, resting heart rate and weight by day
+fitcoach exercise list           # your exercise catalog
+fitcoach strength                # strength and physio sessions, set by set
+fitcoach progress                # a suggested next weight per exercise, with the reason
+fitcoach serve --owner <login>   # answer your phone and laptop (docs/serve.md)
 fitcoach rebuild                 # make the activities and days again from the original data
 fitcoach import-v2 <folder>      # bring in raw files kept by fitcoach-v2
 fitcoach verify                  # check that the original data is undamaged
-fitcoach backup --to <folder>    # write a complete, checked copy
+fitcoach backup --to <folder>    # write a complete, checked copy, with images and videos
 ```
+
+`fitcoach --help` lists the rest. A backup belongs on another disk: what you enter exists nowhere else.
 
 Your data is in `~/Library/Application Support/fitcoach` on macOS and `~/.local/share/fitcoach` on Linux. `FITCOACH_HOME` chooses another folder. Development builds use `fitcoach-dev` instead, so they never touch real data.
 
@@ -50,6 +59,9 @@ Your data is in `~/Library/Application Support/fitcoach` on macOS and `~/.local/
 |---|---|
 | [docs/plan.md](docs/plan.md) | **Start here.** What makes it an effective coach, the design decisions, the build order and how we'll know it works |
 | [docs/adr/](docs/adr/README.md) | Decisions, one file each |
+| [docs/serve.md](docs/serve.md) | Running the server, the laptop pages and the API |
+| [docs/iphone.md](docs/iphone.md) | Building and installing the iPhone app |
+| [docs/next-weight.md](docs/next-weight.md) | How the suggested next weight is worked out |
 | [docs/practices.md](docs/practices.md) | How the code is set up, and why each dependency is here |
 | [docs/modules.md](docs/modules.md) | Parts list: the modules, how they are tested, and what is still to decide |
 | [docs/prior-work.md](docs/prior-work.md) | The two earlier versions, and what they taught |
