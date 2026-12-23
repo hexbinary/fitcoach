@@ -9,6 +9,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+askama.workspace = true
 axum.workspace = true
 clap.workspace = true
 fitcoach-api.workspace = true

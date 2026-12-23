@@ -19,6 +19,7 @@ fitcoach-core = { path = "crates/core" }
 fitcoach-sources = { path = "crates/sources" }
 fitcoach-store = { path = "crates/store" }
 # `fitcoach serve` (ADR-0005): HTTP/1 only, no JSON or form extras.
+askama = { version = "0.16.1", default-features = false, features = ["derive", "std", "urlencode"] }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio", "query"] }
 clap = { version = "4.6.10", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "suggestions"] }
 connectstack = { version = "0.1.1", features = ["encrypted-file", "fit-unzip", "keychain-macos"] }

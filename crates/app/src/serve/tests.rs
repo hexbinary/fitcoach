@@ -298,3 +298,98 @@ fn a_video_is_kept_only_when_its_checksum_matches() {
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     });
 }
+
+fn page_text(bytes: &[u8]) -> String {
+    String::from_utf8(bytes.to_vec()).unwrap()
+}
+
+#[test]
+fn the_pages_show_sessions_history_and_plans() {
+    let server = Server::new();
+    run(async {
+        let mut sent = log("2030-03-04T19:00:00Z", 10);
+        sent["value"]["notes"] = json!("Felt <b>strong</b> & steady");
+        let (status, answer) = server.json(put_json("/api/logs/log-1", &sent)).await;
+        assert_eq!(status, StatusCode::OK, "{answer}");
+
+        let response = router(server.shared.clone())
+            .oneshot(get("/"))
+            .await
+            .unwrap();
+        let policy = response.headers()[header::CONTENT_SECURITY_POLICY]
+            .to_str()
+            .unwrap()
+            .to_owned();
+        assert!(policy.contains("script-src 'none'"), "{policy}");
+        let sessions = page_text(&to_bytes(response.into_body(), usize::MAX).await.unwrap());
+        assert!(sessions.contains("Mon 4 Mar 2030"), "{sessions}");
+        assert!(sessions.contains("Upper A"));
+        assert!(sessions.contains("40 lb × 10 @2"));
+        assert!(sessions.contains(r#"href="/exercises/bench""#));
+        // What was typed is shown as text, never as markup.
+        assert!(
+            sessions.contains("Felt &#60;b&#62;strong&#60;/b&#62; &#38; steady"),
+            "{sessions}"
+        );
+
+        let (status, bytes) = server.send(get("/exercises")).await;
+        let catalog = page_text(&bytes);
+        assert_eq!(status, StatusCode::OK, "{catalog}");
+        assert!(catalog.contains("Dumbbell bench press"));
+        assert!(catalog.contains("Side plank"));
+        assert!(catalog.contains("not yet"));
+
+        let (_, bytes) = server.send(get("/exercises/bench")).await;
+        let bench = page_text(&bytes);
+        assert!(bench.contains("Shoulders down"));
+        assert!(bench.contains("40 lb × 9 @1"));
+        let (_, bytes) = server.send(get("/exercises/side-plank")).await;
+        let side_plank = page_text(&bytes);
+        assert!(side_plank.contains("Hold 20 seconds."));
+        assert!(side_plank.contains("Not done yet"));
+
+        let (status, bytes) = server.send(get("/plans")).await;
+        let plans = page_text(&bytes);
+        assert_eq!(status, StatusCode::OK, "{plans}");
+        assert!(plans.contains("2 × 10 at 40 lb"));
+        assert!(plans.contains("logged Mon 4 Mar 2030"), "{plans}");
+
+        let (status, bytes) = server.send(get("/style.css")).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(page_text(&bytes).contains(".session"));
+    });
+}
+
+#[test]
+fn a_page_that_cannot_be_drawn_says_why() {
+    let server = Server::new();
+    run(async {
+        let (status, bytes) = server.send(get("/exercises/nothing-like-it")).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(page_text(&bytes).contains("there is no exercise nothing-like-it"));
+
+        let tmp = tempfile::tempdir().unwrap();
+        let empty = Shared::new(
+            DataFolder::at(tmp.path().join("data")).unwrap(),
+            OWNER.to_owned(),
+        );
+        for uri in ["/", "/exercises", "/plans"] {
+            let response = router(empty.clone()).oneshot(get(uri)).await.unwrap();
+            assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY, "{uri}");
+        }
+    });
+}
+
+#[test]
+fn the_pages_are_for_the_owner_only() {
+    let server = Server::new();
+    run(async {
+        let request = Request::get("/")
+            .header("host", "mac.example.ts.net")
+            .header("tailscale-user-login", "someone@example.com")
+            .body(Body::empty())
+            .unwrap();
+        let (status, _) = server.send(request).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    });
+}

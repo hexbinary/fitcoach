@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Plans{% endblock %}
+{% block content %}
+<h1>Plans</h1>
+<h2>From today</h2>
+{% if upcoming.is_empty() %}<p class="empty">Nothing planned from today on.</p>{% endif %}
+{% for p in upcoming %}{% include "plan.html" %}{% endfor %}
+{% if !earlier.is_empty() %}
+<h2>Earlier</h2>
+{% for p in earlier %}{% include "plan.html" %}{% endfor %}
+{% endif %}
+{% endblock %}

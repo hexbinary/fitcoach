@@ -1,0 +1,43 @@
+:root {
+  --ink: #1d1d1f; --quiet: #6e6e73; --line: #e3e3e8; --page: #fbfbfd;
+  --card: #fff; --accent: #2a6fdb; --physio: #2e7d5b; --warn: #8a5a00; --warn-bg: #fff4dc;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #f2f2f7; --quiet: #a1a1a8; --line: #333338; --page: #151517;
+    --card: #1e1e21; --accent: #6ea2ff; --physio: #63c497; --warn: #ffd27a; --warn-bg: #3a2e12;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: var(--ink); background: var(--page); }
+header { display: flex; gap: 2rem; align-items: baseline; padding: .9rem 1.5rem; border-bottom: 1px solid var(--line); background: var(--card); }
+.brand { font-weight: 600; }
+nav a { margin-right: 1.2rem; }
+main { max-width: 56rem; margin: 0 auto; padding: 1.5rem; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+h1 { font-size: 1.6rem; margin: .2rem 0 .4rem; }
+h2 { font-size: 1.1rem; margin: 1.6rem 0 .5rem; }
+h3 { font-size: 1rem; margin: 0 0 .3rem; }
+.session h2 { margin: 0 0 .3rem; }
+.quiet { color: var(--quiet); font-weight: normal; }
+.empty { color: var(--quiet); font-style: italic; }
+.stale { background: var(--warn-bg); color: var(--warn); padding: .6rem .9rem; border-radius: 6px; }
+.session { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.2rem; margin: 1rem 0; }
+.meta { display: flex; flex-wrap: wrap; gap: .8rem; margin: 0 0 .6rem; font-size: .9rem; }
+.tag { font-size: .75rem; padding: .05rem .5rem; border-radius: 999px; border: 1px solid var(--line); color: var(--quiet); }
+.tag.strength { color: var(--accent); border-color: var(--accent); }
+.tag.physio { color: var(--physio); border-color: var(--physio); }
+table { border-collapse: collapse; width: 100%; }
+.sets th, .sets td, .catalog td, .catalog th { text-align: left; vertical-align: top; padding: .35rem .6rem .35rem 0; border-top: 1px solid var(--line); }
+.sets th { font-weight: 500; width: 16rem; }
+.catalog thead th { color: var(--quiet); font-weight: 500; font-size: .85rem; border-top: 0; }
+.num { text-align: right !important; }
+.set { display: inline-block; margin: 0 .4rem .2rem 0; padding: .05rem .45rem; border-radius: 5px; background: var(--page); border: 1px solid var(--line); font-variant-numeric: tabular-nums; font-size: .9rem; }
+.notes { white-space: pre-wrap; margin: .6rem 0 0; }
+.issues { color: var(--warn); font-size: .85rem; margin: .5rem 0 0; }
+.clinician blockquote { margin: 0; padding: .6rem .9rem; border-left: 3px solid var(--physio); background: var(--card); white-space: pre-wrap; }
+.files { display: flex; flex-wrap: wrap; gap: .8rem; margin: 1rem 0; }
+.files img, .files video { max-height: 14rem; max-width: 100%; border-radius: 8px; border: 1px solid var(--line); }
+.more { display: inline-block; padding: .4rem .9rem; border: 1px solid var(--line); border-radius: 6px; }

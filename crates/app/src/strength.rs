@@ -80,19 +80,37 @@ fn session(row: &StrengthRow, unit: Unit) -> Value {
     value
 }
 
+/// The sets of one exercise in a row, as done.
+pub(crate) struct Group<'a> {
+    /// The catalog id, or the watch's name when there is none.
+    pub(crate) key: Option<&'a str>,
+    /// The catalog name, when there is one.
+    pub(crate) name: Option<&'a str>,
+    /// Each set in one short line.
+    pub(crate) lines: Vec<String>,
+}
+
 /// Sets grouped by exercise, in the order they were done.
-fn exercises_of(sets: &[SetRow], unit: Unit) -> Vec<Value> {
-    let mut groups: Vec<(Option<&str>, Option<&str>, Vec<String>)> = Vec::new();
+pub(crate) fn groups(sets: &[SetRow], unit: Unit) -> Vec<Group<'_>> {
+    let mut groups: Vec<Group<'_>> = Vec::new();
     for set in sets {
         let key = set.exercise_id.as_deref().or(set.watch_exercise.as_deref());
         match groups.last_mut() {
-            Some((last, _, lines)) if *last == key => lines.push(line(set, unit)),
-            _ => groups.push((key, set.exercise_name.as_deref(), vec![line(set, unit)])),
+            Some(last) if last.key == key => last.lines.push(line(set, unit)),
+            _ => groups.push(Group {
+                key,
+                name: set.exercise_name.as_deref(),
+                lines: vec![line(set, unit)],
+            }),
         }
     }
     groups
+}
+
+fn exercises_of(sets: &[SetRow], unit: Unit) -> Vec<Value> {
+    groups(sets, unit)
         .into_iter()
-        .map(|(key, name, lines)| json!({ "exercise": key, "name": name, "sets": lines }))
+        .map(|g| json!({ "exercise": g.key, "name": g.name, "sets": g.lines }))
         .collect()
 }
 

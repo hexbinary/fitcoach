@@ -50,6 +50,11 @@ impl AppError {
         self.exit == INTERNAL
     }
 
+    /// What went wrong, in a sentence.
+    pub(crate) fn message(&self) -> &str {
+        &self.message
+    }
+
     /// What is printed, for a result that goes on despite it.
     pub(crate) fn object(&self) -> Value {
         let mut object = json!({ "error": self.kind, "message": self.message });

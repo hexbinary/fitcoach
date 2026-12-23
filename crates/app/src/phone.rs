@@ -76,7 +76,7 @@ pub(crate) fn today(folder: &DataFolder, date: Date) -> Result<Value, AppError> 
 
 /// The exercise's images and videos, as `<sha256>.<ext>`: the names the
 /// server gives them by.
-fn files(raw: &RawStore, exercise: &Exercise) -> Result<Vec<String>, AppError> {
+pub(crate) fn files(raw: &RawStore, exercise: &Exercise) -> Result<Vec<String>, AppError> {
     let mut names = Vec::new();
     for attached in &exercise.media {
         if let Some(found) = raw.latest(Source::Entered, kind::MEDIA, &attached.media)?
@@ -90,7 +90,7 @@ fn files(raw: &RawStore, exercise: &Exercise) -> Result<Vec<String>, AppError> {
 }
 
 /// Every planned session, by id, as last entered.
-fn plans(raw: &RawStore) -> Result<Vec<(String, PlannedSession)>, AppError> {
+pub(crate) fn plans(raw: &RawStore) -> Result<Vec<(String, PlannedSession)>, AppError> {
     Ok(raw
         .latest_all(Source::Entered, kind::PLANNED_SESSION)?
         .into_iter()
@@ -102,7 +102,7 @@ fn plans(raw: &RawStore) -> Result<Vec<(String, PlannedSession)>, AppError> {
 }
 
 /// The catalog, by id, as last entered.
-fn catalog(raw: &RawStore) -> Result<Vec<(String, Exercise)>, AppError> {
+pub(crate) fn catalog(raw: &RawStore) -> Result<Vec<(String, Exercise)>, AppError> {
     Ok(raw
         .latest_all(Source::Entered, kind::EXERCISE)?
         .into_iter()

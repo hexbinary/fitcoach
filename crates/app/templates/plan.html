@@ -1,0 +1,17 @@
+<article class="session">
+  <h3>{{ p.name }} <span class="quiet">{{ p.date }}</span></h3>
+  <p class="meta">
+    <span class="tag {{ p.kind|lower }}">{{ p.kind }}</span>
+    {% if let Some(r) = p.rest_s %}<span class="quiet">rest {{ r }} s</span>{% endif %}
+    {% if !p.logged.is_empty() %}<span class="quiet">logged {% for d in p.logged %}{{ d }}{% if !loop.last %}, {% endif %}{% endfor %}</span>{% endif %}
+  </p>
+  {% if let Some(n) = p.notes %}<p class="notes">{{ n }}</p>{% endif %}
+  <table class="sets">
+  {% for t in p.exercises %}
+    <tr>
+      <th>{% if let Some(id) = t.id %}<a href="/exercises/{{ id|urlencode }}">{{ t.name }}</a>{% else %}{{ t.name }}{% endif %}</th>
+      <td>{{ t.target }}{% if let Some(n) = t.note %}<br><span class="quiet">{{ n }}</span>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </table>
+</article>

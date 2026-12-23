@@ -9,6 +9,7 @@ mod forget;
 mod import;
 mod list;
 mod media;
+mod pages;
 mod paths;
 mod phone;
 mod rebuild;

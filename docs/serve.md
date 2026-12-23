@@ -62,7 +62,21 @@ login.
 - A request through a proxy without a login (a tagged device), from a funnel,
   or asking for another host name is refused.
 
-## What it answers
+## The laptop pages
+
+Open the same address in a browser: `http://localhost:4747` on this
+computer, or the Tailscale address from another. The pages only read.
+
+| Page | What |
+|---|---|
+| `/` | Strength and physio sessions, newest first, each set in one line. `?shown=40` shows more |
+| `/exercises` | The catalog, with when each was last done |
+| `/exercises/{id}` | How to do it, a clinician's instruction word for word, its pictures, and every session it was done in |
+| `/plans` | Plans from today on, and the most recent earlier ones |
+
+They run no scripts and load nothing from other sites.
+
+## What the API answers
 
 All JSON, as the commands give it. Errors are the same objects as on stderr,
 with 422 for what was asked and 500 for the program's own failures.

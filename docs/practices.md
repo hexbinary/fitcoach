@@ -20,6 +20,7 @@ A crate is added only when writing it ourselves would be worse. Versions match s
 | `connectstack` | sources | Garmin. Ours |
 | `spinstack` | sources | Peloton. Ours |
 | `tokio` | app, tests | Runs the two libraries, which are async, and `fitcoach serve`. One thread; reads and writes of the data folder run on its blocking pool |
+| `askama` | app | The laptop pages (ADR-0005): templates checked when the program is built, with HTML escaped by default. Without its config file support |
 | `axum` | app | `fitcoach serve` (ADR-0005). HTTP/1 only, without its JSON and form extras: bodies are read as bytes and checked like any entered data |
 | `uniffi` | mobile | Swift bindings for the phone's Rust core (ADR-0006), from Mozilla. MPL-2.0, used unmodified. Its `cli` feature builds `uniffi-bindgen`, which only `make ios` runs |
 | `tower` | tests | Calls the server's routes directly, with no network |

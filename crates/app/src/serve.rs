@@ -13,7 +13,7 @@ use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Path, Query, Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::{self, Next};
-use axum::response::{IntoResponse, Response};
+use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, put};
 use fitcoach_api::{By, kind};
 use fitcoach_core::check;
@@ -26,7 +26,7 @@ use sha2::{Digest as _, Sha256};
 
 use crate::enter::{self, Entry, Exists};
 use crate::fail::AppError;
-use crate::{media, phone, rebuild, sync};
+use crate::{media, pages, phone, rebuild, sync};
 
 /// The port, unless another is asked for.
 pub(crate) const PORT: u16 = 4747;
@@ -86,6 +86,11 @@ pub(crate) fn run(shared: Arc<Shared>, port: u16) -> Result<(), AppError> {
 /// Every route, behind the owner check.
 pub(crate) fn router(shared: Arc<Shared>) -> Router {
     Router::new()
+        .route("/", get(sessions_page))
+        .route("/exercises", get(exercises_page))
+        .route("/exercises/{id}", get(exercise_page))
+        .route("/plans", get(plans_page))
+        .route("/style.css", get(style))
         .route("/api/health", get(health))
         .route("/api/today", get(today))
         .route("/api/logs/{id}", put(log))
@@ -148,6 +153,11 @@ struct Day {
 }
 
 #[derive(Debug, Deserialize)]
+struct Shown {
+    shown: Option<u32>,
+}
+
+#[derive(Debug, Deserialize)]
 struct Taken {
     taken_at: Option<Timestamp>,
 }
@@ -170,6 +180,31 @@ async fn today(State(shared): State<Arc<Shared>>, Query(day): Query<Day>) -> Res
         .date
         .unwrap_or_else(|| jiff::ZonedDateTime::now().date());
     blocking(move || phone::today(&shared.folder, date)).await
+}
+
+async fn sessions_page(State(shared): State<Arc<Shared>>, Query(asked): Query<Shown>) -> Response {
+    page(move || pages::sessions(&shared.folder, asked.shown)).await
+}
+
+async fn exercises_page(State(shared): State<Arc<Shared>>) -> Response {
+    page(move || pages::exercises(&shared.folder)).await
+}
+
+async fn exercise_page(State(shared): State<Arc<Shared>>, Path(id): Path<String>) -> Response {
+    page(move || pages::exercise(&shared.folder, &id)).await
+}
+
+async fn plans_page(State(shared): State<Arc<Shared>>) -> Response {
+    let today = jiff::ZonedDateTime::now().date();
+    page(move || pages::plans(&shared.folder, today)).await
+}
+
+async fn style() -> Response {
+    (
+        [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+        pages::STYLE,
+    )
+        .into_response()
 }
 
 async fn log(State(shared): State<Arc<Shared>>, Path(id): Path<String>, body: Bytes) -> Response {
@@ -329,13 +364,41 @@ where
     }
 }
 
-fn failed(err: &AppError) -> Response {
-    let status = if err.is_internal() {
+/// Draws a page off the async thread. The pages load nothing from
+/// elsewhere and run no scripts, and no other site may frame them.
+async fn page<F>(work: F) -> Response
+where
+    F: FnOnce() -> Result<String, AppError> + Send + 'static,
+{
+    let (status, html) = match tokio::task::spawn_blocking(work).await {
+        Ok(Ok(html)) => (StatusCode::OK, html),
+        Ok(Err(err)) => (status_of(&err), pages::problem(err.message())),
+        Err(err) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            pages::problem(&err.to_string()),
+        ),
+    };
+    (
+        status,
+        [(
+            header::CONTENT_SECURITY_POLICY,
+            "default-src 'self'; script-src 'none'; frame-ancestors 'none'",
+        )],
+        Html(html),
+    )
+        .into_response()
+}
+
+fn status_of(err: &AppError) -> StatusCode {
+    if err.is_internal() {
         StatusCode::INTERNAL_SERVER_ERROR
     } else {
         StatusCode::UNPROCESSABLE_ENTITY
-    };
-    answer(status, &err.object())
+    }
+}
+
+fn failed(err: &AppError) -> Response {
+    answer(status_of(err), &err.object())
 }
 
 fn answer(status: StatusCode, value: &Value) -> Response {

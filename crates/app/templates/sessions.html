@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Sessions{% endblock %}
+{% block content %}
+{% include "stale.html" %}
+<h1>Sessions</h1>
+<p class="quiet">Strength and physio, newest first. {{ sessions.len() }} of {{ found }} shown; weights in {{ unit }}.</p>
+{% if sessions.is_empty() %}
+<p class="empty">No sessions yet. Sessions logged on the phone or recorded by the watch show here.</p>
+{% endif %}
+{% for s in sessions %}
+<article class="session">
+  <h2>{{ s.date }}{% if let Some(t) = s.time %} <span class="quiet">{{ t }}</span>{% endif %}</h2>
+  <p class="meta">
+    <span class="tag {{ s.kind|lower }}">{{ s.kind }}</span>
+    {% if let Some(p) = s.planned %}<span>{{ p }}</span>{% endif %}
+    <span class="quiet" title="{{ s.joined }}">{{ s.source }}</span>
+    {% if s.media > 0 %}<span class="quiet">{{ s.media }} photo or video{% if s.media > 1 %}s{% endif %}</span>{% endif %}
+  </p>
+  <table class="sets">
+  {% for g in s.exercises %}
+    <tr>
+      <th>{% if let Some(id) = g.id %}<a href="/exercises/{{ id|urlencode }}">{{ g.name }}</a>{% else %}{{ g.name }}{% endif %}</th>
+      <td>{% for line in g.sets %}<span class="set">{{ line }}</span>{% endfor %}</td>
+    </tr>
+  {% endfor %}
+  </table>
+  {% if let Some(n) = s.notes %}<p class="notes">{{ n }}</p>{% endif %}
+  {% if !s.issues.is_empty() %}
+  <ul class="issues">{% for i in s.issues %}<li>{{ i }}</li>{% endfor %}</ul>
+  {% endif %}
+</article>
+{% endfor %}
+{% if let Some(n) = more %}<p><a class="more" href="/?shown={{ n }}">Show more</a></p>{% endif %}
+{% endblock %}
