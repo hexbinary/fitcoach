@@ -1,0 +1,39 @@
+# macOS is the main platform, and platform branches only compile on their own
+# platform. Weekly and at night, so a push never waits for a macOS machine.
+# One job, so only one machine is needed. To run it now: `gh workflow run macos.yml`.
+name: macOS
+
+on:
+  schedule:
+    - cron: "23 10 * * 1" # Mondays, UTC
+  workflow_dispatch:
+
+# Least privilege: jobs read the repo and nothing else.
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  check:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-nextest
+      - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+      - run: cargo nextest run --locked --workspace --all-features --profile ci --no-tests=pass
+      - run: cargo test --locked --workspace --all-features --doc

@@ -7,6 +7,7 @@ fitcoach follows [spinstack's practices](https://github.com/hexbinary/spinstack/
 - **Lists are short.** Newest first, with a limit and the number that matched. Values are rounded, units are in the names, and `null` means unknown. Tests hold the size of the default answers.
 - **Tests use temporary folders.** They never read or write a real data folder.
 - **Entered data is refused whole.** A command that enters data names every problem it finds, each by its field, under `problems` in the error, and keeps nothing.
+- **CI on a push is Linux only.** `make check` covers macOS before each commit, and `macos.yml` repeats its lints and tests weekly at night, or when asked with `gh workflow run macos.yml`. GitHub can take too long to supply a macOS machine for a push to wait on one.
 
 ## Dependencies
 A crate is added only when writing it ourselves would be worse. Versions match spinstack's and connectstack's, so each builds once. SQLite and zstd are C code, so building needs a C compiler. `cargo deny` checks licenses, advisories and sources.

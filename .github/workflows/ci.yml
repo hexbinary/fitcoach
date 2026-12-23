@@ -1,3 +1,5 @@
+# Linux only. macOS is covered by `make check` before each commit, and weekly
+# by macos.yml: its machines at GitHub can take too long to get.
 name: CI
 
 on:
@@ -32,12 +34,7 @@ jobs:
       - run: cargo fmt --all --check
 
   clippy:
-    # Also on macOS: platform branches only compile on their own platform.
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,12 +46,7 @@ jobs:
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 
   test:
-    # macOS is the main platform; Linux is supported.
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
