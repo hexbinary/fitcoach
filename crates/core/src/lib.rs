@@ -3,7 +3,8 @@
 //! Pure functions: the same input always gives the same answer. This crate
 //! does not read files, the network or the clock. [`clean`] turns what
 //! Garmin and Peloton said into one list of what happened (ADR-0003).
-//! [`check`] decides whether entered data makes sense (ADR-0004).
+//! [`check`] decides whether entered data makes sense (ADR-0004). [`weeks`]
+//! adds up the training (ADR-0009).
 
 pub mod check;
 mod days;
@@ -16,6 +17,7 @@ mod records;
 mod sport;
 mod strength;
 pub mod watch;
+pub mod weeks;
 
 pub use garmin::suggestions as garmin_suggestions;
 pub use records::{Activity, Day, Issue, Raw, RawItem, Recording, Records, Sleep, WeighIn};

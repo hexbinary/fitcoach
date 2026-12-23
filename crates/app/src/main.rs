@@ -4,6 +4,7 @@
 //! with a fixed exit code, and nothing ever prompts.
 
 mod enter;
+mod facts;
 mod fail;
 mod forget;
 mod import;
@@ -91,6 +92,13 @@ enum Command {
     Days {
         #[command(flatten)]
         range: list::Asked,
+    },
+    /// Training by week, Monday to Sunday, newest first: sessions and minutes
+    /// by sport. Says up to which day anything is known, and on how many
+    /// days a watch recorded anything.
+    Weeks {
+        #[command(flatten)]
+        asked: facts::Asked,
     },
     /// List strength and physio sessions, newest first, each set in one
     /// short line in the athlete's weight unit.
@@ -376,6 +384,11 @@ fn run(command: Command) -> Result<Outcome, AppError> {
         }
         Command::Activities { range, sport } => Ok((list::activities(&folder, &range, sport)?, 0)),
         Command::Days { range } => Ok((list::days(&folder, &range)?, 0)),
+        Command::Weeks { asked } => {
+            let now = jiff::ZonedDateTime::now();
+            let value = facts::weeks(&folder, &asked, now.date(), now.time_zone())?;
+            Ok((value, 0))
+        }
         Command::Strength { range } => Ok((strength::sessions(&folder, &range)?, 0)),
         Command::Progress { date } => {
             let today = date.unwrap_or_else(|| jiff::ZonedDateTime::now().date());

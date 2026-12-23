@@ -137,6 +137,6 @@ fn with_issues(mut value: Value, issues: &[String]) -> Value {
 }
 
 /// Whole numbers are written without `.0`.
-fn rounded(number: f64, places: usize) -> Value {
+pub(crate) fn rounded(number: f64, places: usize) -> Value {
     serde_json::from_str(&format!("{number:.places$}")).unwrap_or_default()
 }

@@ -431,3 +431,65 @@ fn days_show_what_is_unknown_and_what_is_doubtful() {
     assert_eq!(early["found"], 1);
     assert_eq!(early["days"][0]["weight_kg"], 73.0);
 }
+
+#[test]
+fn weeks_add_up_the_training_and_say_how_far_it_is_known() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().join("data");
+    let list = |args: &[&str]| fitcoach(&home, &[&["weeks"], args].concat());
+    assert_eq!(list(&[]).status.code(), Some(2), "no records yet");
+    athlete(&home, &tmp.path().join("landing"));
+
+    // The data was read on 1 March, or the evening before to the west.
+    let out = list(&["--date", "2030-03-20"]);
+    assert!(out.status.success());
+    assert!(out.stdout.len() < 2_000, "{} bytes", out.stdout.len());
+    let all = json(&out.stdout);
+    let known = all["known_through"].as_str().unwrap();
+    assert!(["2030-02-28", "2030-03-01"].contains(&known), "{known}");
+    assert_eq!((&all["found"], &all["shown"]), (&9.into(), &8.into()));
+    assert_eq!(all["weeks"][0]["monday"], "2030-02-25");
+    assert_eq!(all["weeks"][0]["complete"], false);
+    assert_eq!(
+        all["weeks"][1],
+        serde_json::json!({
+            "monday": "2030-02-18", "complete": true, "sessions": 0, "minutes": 0,
+            "watch_days": 0, "sports": {},
+        })
+    );
+
+    // Runs on 28, 29 and 30 January, one without watch data.
+    let january = json(&list(&["--date", "2030-01-30", "--limit", "1"]).stdout);
+    assert_eq!(january["known_through"], "2030-01-30");
+    assert_eq!(
+        january["weeks"],
+        serde_json::json!([{
+            "monday": "2030-01-28", "complete": false, "sessions": 3, "minutes": 135,
+            "watch_days": 2, "sports": { "run": { "sessions": 3, "minutes": 135 } },
+        }])
+    );
+    // Every session once: thirty runs, and the ride both sources have.
+    let every = json(&list(&["--date", "2030-01-31", "--limit", "100"]).stdout);
+    let weeks = every["weeks"].as_array().unwrap();
+    let sessions: u64 = weeks.iter().filter_map(|w| w["sessions"].as_u64()).sum();
+    assert_eq!(sessions, 31);
+    assert_eq!(list(&["--limit", "0"]).status.code(), Some(2));
+}
+
+#[test]
+fn an_unfinished_sync_is_said_with_the_weeks() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().join("data");
+    athlete(&home, &tmp.path().join("landing"));
+    let weeks = || json(&fitcoach(&home, &["weeks", "--date", "2030-01-30"]).stdout);
+    assert!(weeks()["last_sync_unfinished"].is_null());
+    let result = |outcome: &str, failed: u32| {
+        serde_json::json!({ "outcome": outcome, "failed": failed }).to_string()
+    };
+    std::fs::write(home.join("sync-garmin.json"), result("rate_limited", 0)).unwrap();
+    std::fs::write(home.join("sync-peloton.json"), result("complete", 0)).unwrap();
+    assert_eq!(
+        weeks()["last_sync_unfinished"],
+        serde_json::json!(["garmin"])
+    );
+}

@@ -40,6 +40,7 @@ fitcoach status                  # where your data is, and how much
 fitcoach sync                    # bring in what is new from Garmin and Peloton
 fitcoach activities --sport run  # your latest activities, of one sport or all
 fitcoach days --since 2030-01-01 # sleep, HRV, resting heart rate and weight by day
+fitcoach weeks                   # sessions and minutes by sport, week by week
 fitcoach exercise list           # your exercise catalog
 fitcoach strength                # strength and physio sessions, set by set
 fitcoach progress                # a suggested next weight per exercise, with the reason

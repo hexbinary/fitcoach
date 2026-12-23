@@ -1,0 +1,152 @@
+//! What the training adds up to (ADR-0009), worked out when asked.
+
+use std::collections::BTreeSet;
+
+use clap::Args;
+use fitcoach_core::Sport;
+use fitcoach_core::weeks::{self, Session, Total, Week};
+use fitcoach_store::{DataFolder, RawStore, RecordReader, Source};
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
+use serde_json::{Map, Value, json};
+
+use crate::fail::AppError;
+use crate::{list, sync};
+
+/// Unless the person says how many: about two months.
+const WEEKS: usize = 8;
+
+/// How far back to look, and from when.
+#[derive(Debug, Args)]
+pub(crate) struct Asked {
+    /// As of this day. Otherwise today.
+    #[arg(long, value_name = "YYYY-MM-DD")]
+    date: Option<Date>,
+    /// At most this many, up to 100. Otherwise 8.
+    #[arg(long, value_parser = clap::value_parser!(u32).range(1..=100))]
+    limit: Option<u32>,
+}
+
+/// The last day anything is known about, up to `today`: the day the list of
+/// activities was last read, of the source read longest ago. A source that
+/// was never used does not count.
+fn known_through(raw: Option<&RawStore>, today: Date, zone: &TimeZone) -> Result<Date, AppError> {
+    let Some(raw) = raw else { return Ok(today) };
+    let mut known = today;
+    for (source, list, one) in [
+        (Source::Garmin, "activity_pages", "activity"),
+        (Source::Peloton, "workout_pages", "workout"),
+    ] {
+        // The first page has the newest. Files brought in by hand come
+        // without a list, so then the newest file says it.
+        let listed = raw.last_fetches(source, list)?.get("0").copied();
+        let read = match listed {
+            Some(at) => Some(at),
+            None => raw.last_fetches(source, one)?.into_values().max(),
+        };
+        if let Some(at) = read {
+            known = known.min(at.to_zoned_datetime(zone.clone()).date());
+        }
+    }
+    Ok(known)
+}
+
+/// The sources whose last sync did not get to everything.
+fn unfinished(folder: &DataFolder) -> Vec<String> {
+    let Value::Object(results) = sync::last(folder) else {
+        return Vec::new();
+    };
+    let finished = |result: &Value| {
+        result.is_null()
+            || (result["outcome"] == "complete" && result["failed"].as_u64().unwrap_or(0) == 0)
+    };
+    results
+        .into_iter()
+        .filter(|(_, result)| !finished(result))
+        .map(|(source, _)| source)
+        .collect()
+}
+
+fn sessions(reader: &RecordReader, until: Date) -> Result<Vec<Session>, AppError> {
+    let unreadable = |what: &str| AppError::internal(format!("a record has an unknown {what}"));
+    reader
+        .sessions(until)?
+        .into_iter()
+        .map(|row| {
+            Ok(Session {
+                date: row.local_date.parse().map_err(|_| unreadable("date"))?,
+                sport: list::sport(&row.sport).map_err(|_| unreadable("sport"))?,
+                seconds: row.duration_s,
+                possible_duplicate: row.possible_duplicate,
+            })
+        })
+        .collect()
+}
+
+fn watch_days(reader: &RecordReader, until: Date) -> Result<BTreeSet<Date>, AppError> {
+    let days = reader.watch_days(until)?;
+    days.iter()
+        .map(|day| day.parse())
+        .collect::<Result<_, _>>()
+        .map_err(|_| AppError::internal("a record has an unknown date"))
+}
+
+/// Training by week, newest first.
+pub(crate) fn weeks(
+    folder: &DataFolder,
+    asked: &Asked,
+    today: Date,
+    zone: &TimeZone,
+) -> Result<Value, AppError> {
+    let (reader, up_to_date) = list::open(folder)?;
+    let today = asked.date.unwrap_or(today);
+    let known_through = known_through(RawStore::open_existing(folder)?.as_ref(), today, zone)?;
+    let found = weeks::weeks(
+        &sessions(&reader, today)?,
+        &watch_days(&reader, today)?,
+        known_through,
+    );
+    let limit = asked.limit.map_or(WEEKS, |n| n as usize);
+    let shown: Vec<Value> = found.iter().rev().take(limit).map(week).collect();
+    let mut value = json!({
+        "up_to_date": up_to_date,
+        "known_through": known_through,
+        "found": found.len(),
+        "shown": shown.len(),
+        "weeks": shown,
+    });
+    let unfinished = unfinished(folder);
+    if !unfinished.is_empty() {
+        value["last_sync_unfinished"] = json!(unfinished);
+    }
+    Ok(value)
+}
+
+fn week(week: &Week) -> Value {
+    let sports: Map<String, Value> = week
+        .sports
+        .iter()
+        .map(|(sport, sum): (&Sport, _)| (sport.name().to_owned(), total(sum)))
+        .collect();
+    let mut value = total(&week.total);
+    value["monday"] = json!(week.monday);
+    value["complete"] = json!(week.complete);
+    value["watch_days"] = json!(week.watch_days);
+    value["sports"] = sports.into();
+    if week.possible_duplicates > 0 {
+        value["possible_duplicates"] = json!(week.possible_duplicates);
+    }
+    value
+}
+
+fn total(sum: &Total) -> Value {
+    let mut value = json!({
+        "sessions": sum.sessions,
+        "minutes": sum.known_seconds().map(|s| list::rounded(s / 60.0, 0)),
+    });
+    // Only there when some are.
+    if sum.without_time > 0 {
+        value["without_time"] = json!(sum.without_time);
+    }
+    value
+}

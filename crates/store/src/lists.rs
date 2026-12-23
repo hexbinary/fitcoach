@@ -67,6 +67,19 @@ pub struct DayRow {
     pub issues: Vec<String>,
 }
 
+/// What adding up needs of one activity. `None` is unknown.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SessionRow {
+    /// The day it counts towards.
+    pub local_date: String,
+    /// The sport's name.
+    pub sport: String,
+    /// The training time, unless it is doubtful.
+    pub duration_s: Option<f64>,
+    /// Whether it may be the same as another one.
+    pub possible_duplicate: bool,
+}
+
 /// Between the parts of a list in one column. Not in any id or reason.
 const BREAK: char = '\n';
 
@@ -133,6 +146,46 @@ impl RecordReader {
         )?;
         let rows = rows.collect::<Result<_, _>>()?;
         Ok(Listed { found, rows })
+    }
+
+    /// Every activity up to a day, oldest first.
+    ///
+    /// # Errors
+    ///
+    /// If the database refuses.
+    pub fn sessions(&self, until: Date) -> Result<Vec<SessionRow>, RecordError> {
+        let mut query = self.db.prepare(
+            "select local_date, sport,
+                 case when exists (select 1 from issue
+                     where about = a.id and field = 'duration_s') then null
+                 else duration_s end,
+                 exists (select 1 from issue
+                     where about = a.id and reason like 'possible duplicate of %')
+             from activity a where local_date <= ?1 order by local_date, start_utc, id",
+        )?;
+        let rows = query.query_map([until.to_string()], |row| {
+            Ok(SessionRow {
+                local_date: row.get(0)?,
+                sport: row.get(1)?,
+                duration_s: row.get(2)?,
+                possible_duplicate: row.get(3)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Every day up to a day on which a watch recorded anything, as
+    /// `2030-03-04`.
+    ///
+    /// # Errors
+    ///
+    /// If the database refuses.
+    pub fn watch_days(&self, until: Date) -> Result<Vec<String>, RecordError> {
+        let mut query = self
+            .db
+            .prepare("select date from day where has_watch_data and date <= ?1 order by date")?;
+        let days = query.query_map([until.to_string()], |row| row.get(0))?;
+        Ok(days.collect::<Result<_, _>>()?)
     }
 
     /// The last day with watch data, as `2030-03-04`.
