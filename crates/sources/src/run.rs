@@ -232,11 +232,27 @@ impl<'a> Run<'a> {
     /// Whether to ask for something that belongs to `day`: never asked, or
     /// the last answer came while the day could still change.
     pub(crate) fn due(&mut self, kind: &'static str, item: &str, day: Date) -> Result<bool, Halt> {
+        self.due_since(kind, item, day, None)
+    }
+
+    /// The same, for what a watch uploads. `later` is when data from after
+    /// `day` was first seen. An answer from before that may have come before
+    /// the watch uploaded `day`, or all of it, however long ago `day` is.
+    pub(crate) fn due_since(
+        &mut self,
+        kind: &'static str,
+        item: &str,
+        day: Date,
+        later: Option<Timestamp>,
+    ) -> Result<bool, Halt> {
         let today = self.options.today;
         let now = (self.clock)();
         let Some(last) = self.last_of(kind)?.get(item).copied() else {
             return Ok(true);
         };
+        if later.is_some_and(|later| last < later) {
+            return Ok(true);
+        }
         let settled = days_after(day, SETTLES_AFTER_DAYS + 1);
         if utc_day(last) >= settled {
             return Ok(false);
@@ -273,6 +289,28 @@ impl<'a> Run<'a> {
             Some(Content::Json(value)) => Some(value),
             _ => None,
         })
+    }
+
+    /// Every distinct JSON answer of one kind, with its item and when that
+    /// item first had it.
+    pub(crate) fn first_seen(&self, kind: &str) -> Result<Vec<(String, Timestamp, Value)>, Halt> {
+        let found = self.raw.first_fetches(self.source, kind)?;
+        Ok(found
+            .into_iter()
+            .filter_map(|(item, fetched)| match fetched.content {
+                Content::Json(value) => Some((item, fetched.at, value)),
+                Content::Fit(_) => None,
+            })
+            .collect())
+    }
+
+    /// When this was last fetched.
+    pub(crate) fn fetched_at(
+        &mut self,
+        kind: &'static str,
+        item: &str,
+    ) -> Result<Option<Timestamp>, Halt> {
+        Ok(self.last_of(kind)?.get(item).copied())
     }
 
     pub(crate) fn history(&self, kind: &str) -> Result<Vec<Value>, Halt> {

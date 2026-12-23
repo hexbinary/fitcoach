@@ -686,6 +686,42 @@ impl RawStore {
         .collect()
     }
 
+    /// Every distinct content of every item of one kind, with when that
+    /// item first had it, oldest first.
+    ///
+    /// # Errors
+    ///
+    /// [`RawError::Damaged`] if a content does not match its checksum.
+    pub fn first_fetches(
+        &self,
+        source: Source,
+        kind: &str,
+    ) -> Result<Vec<(String, Fetched)>, RawError> {
+        let mut query = self.db.prepare_cached(
+            "select f.item, f.at, p.hash, p.format, p.size, p.body
+             from (
+                 select item, hash, min(fetched_at) as at from fetch
+                 where source = ?1 and kind = ?2 group by item, hash
+             ) f join payload p using (hash)
+             order by f.at, f.item",
+        )?;
+        let mut rows = query.query([source.name(), kind])?;
+        let mut found = Vec::new();
+        while let Some(row) = rows.next()? {
+            let item: String = row.get(0)?;
+            let at: String = row.get(1)?;
+            let label = || format!("{} {kind} {item}", source.name());
+            let fetched = Fetched {
+                at: at.parse().map_err(|_| RawError::Time(label()))?,
+                content: Stored::from_row(row, 2)?
+                    .open()
+                    .ok_or_else(|| RawError::Damaged(label()))?,
+            };
+            found.push((item, fetched));
+        }
+        Ok(found)
+    }
+
     /// Every distinct content ever fetched of one kind, whatever the item,
     /// oldest first by its latest fetch. For lists read page by page, where
     /// things move from one page to the next.

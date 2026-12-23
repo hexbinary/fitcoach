@@ -302,6 +302,45 @@ async fn a_day_is_asked_again_until_it_settles() {
 }
 
 #[tokio::test]
+async fn a_watch_that_uploads_after_a_long_gap_fills_every_day_of_it() {
+    let start = date(2030, 3, 1);
+    let mut world = World::new(start, days(start, 20));
+    let mut home = Home::new();
+    home.sync(&world).await;
+    // Synced every day, but the watch uploads nothing for twelve days.
+    for _ in 0..12 {
+        home.wait(24);
+        home.sync(&world).await;
+    }
+    assert_eq!(home.items("sleep").len(), 20);
+    world.asked();
+
+    // Then it uploads everything. The sync is stopped again and again, and
+    // the newest days come in first.
+    world.worn = days(start, 32);
+    home.wait(1);
+    home.limit = Some(5);
+    while home.sync(&world).await.outcome == Outcome::Limit {}
+    assert_eq!(home.items("sleep").len(), 32);
+    let asked = world.asked();
+    let times = |day| {
+        let summary = Ask::DailySummary(day);
+        asked.iter().filter(|ask| **ask == summary).count()
+    };
+    // The last day before the gap was only partly uploaded then.
+    assert_eq!(times(TODAY), 1);
+    // The day before it was complete.
+    assert_eq!(times(date(2030, 3, 19)), 0);
+
+    // And that was the last time.
+    home.limit = None;
+    home.wait(24);
+    home.sync(&world).await;
+    let old = |ask: &Ask| matches!(ask, Ask::DailySummary(d) if *d < date(2030, 3, 25));
+    assert!(!world.asked().iter().any(old));
+}
+
+#[tokio::test]
 async fn asked_to_slow_down_or_log_in_it_stops_at_once() {
     for (err, outcome) in [
         (ReadError::RateLimited, Outcome::RateLimited),

@@ -250,6 +250,7 @@ async fn everything(
         first = first.max(since);
     }
     let wellness = wellness.map(|day| day.max(first));
+    let mut watch = Watch::new(run)?;
 
     let mut month = run.options.today.first_of_month();
     while month >= first.first_of_month() {
@@ -257,7 +258,7 @@ async fn everything(
         let to = month.last_of_month().min(run.options.today);
         note(&month_name(month));
         if let Some(wellness) = wellness.filter(|day| *day <= to) {
-            wellness_month(garmin, run, month, from.max(wellness), to).await?;
+            wellness_month(garmin, run, &mut watch, from.max(wellness), to).await?;
         }
         let name = month_name(month);
         if run.due("weigh_ins_month", &name, month.last_of_month())? {
@@ -281,15 +282,62 @@ fn month_name(month: Date) -> String {
     month.strftime("%Y-%m").to_string()
 }
 
+/// When the watch's data was first seen. A watch can go days without
+/// uploading, and it uploads in order: once a later day has data, a day's
+/// next answer is its last.
+struct Watch {
+    /// For each day with data.
+    seen: BTreeMap<Date, Timestamp>,
+    /// The earliest of the days after the one being read. Days are read
+    /// newest first.
+    later: Option<Timestamp>,
+}
+
+impl Watch {
+    fn new(run: &Run<'_>) -> Result<Self, Halt> {
+        let mut seen = BTreeMap::new();
+        // Oldest answer first, so the first one with data is kept.
+        for (item, at, summary) in run.first_seen("daily_summary")? {
+            if has_data(&summary)
+                && let Ok(day) = item.parse()
+            {
+                seen.entry(day).or_insert(at);
+            }
+        }
+        Ok(Self { seen, later: None })
+    }
+
+    /// Moves on from `day` to the day before it.
+    fn passed(&mut self, run: &mut Run<'_>, day: Date) -> Result<(), Halt> {
+        let item = day.to_string();
+        let mut at = self.seen.get(&day).copied();
+        if at.is_none()
+            && run
+                .latest_json("daily_summary", &item)?
+                .is_some_and(|s| has_data(&s))
+        {
+            at = run.fetched_at("daily_summary", &item)?;
+        }
+        self.later = self.later.into_iter().chain(at).min();
+        Ok(())
+    }
+}
+
+/// Whether a day's summary says the watch recorded something.
+fn has_data(summary: &Value) -> bool {
+    summary["includesWellnessData"] == Value::Bool(true)
+}
+
 /// One month of wellness. What Garmin serves by the month is read by the
 /// month; the rest is read by the day, and only for days that can have it.
 async fn wellness_month(
     garmin: &impl Garmin,
     run: &mut Run<'_>,
-    month: Date,
+    watch: &mut Watch,
     from: Date,
     to: Date,
 ) -> Result<(), Halt> {
+    let month = to.first_of_month();
     let name = month_name(month);
     // From the first of the month, so the answer never depends on `since`.
     for (kind, ask) in [
@@ -298,7 +346,7 @@ async fn wellness_month(
         ("body_battery_month", GarminAsk::BodyBattery(month, to)),
         ("max_metrics_month", GarminAsk::MaxMetrics(month, to)),
     ] {
-        if run.due(kind, &name, month.last_of_month())? {
+        if run.due_since(kind, &name, month.last_of_month(), watch.later)? {
             run.ask(kind, &name, garmin.read(ask)).await?;
         }
     }
@@ -311,7 +359,8 @@ async fn wellness_month(
 
     let mut day = to;
     while day >= from {
-        wellness_day(garmin, run, day, nights.contains(&day)).await?;
+        wellness_day(garmin, run, day, nights.contains(&day), watch.later).await?;
+        watch.passed(run, day)?;
         day = days_after(day, -1);
     }
     Ok(())
@@ -322,13 +371,14 @@ async fn wellness_day(
     run: &mut Run<'_>,
     day: Date,
     has_hrv: bool,
+    later: Option<Timestamp>,
 ) -> Result<(), Halt> {
     let item = day.to_string();
-    if run.due("daily_summary", &item, day)? {
+    if run.due_since("daily_summary", &item, day, later)? {
         let read = garmin.read(GarminAsk::DailySummary(day));
         run.ask("daily_summary", &item, read).await?;
     }
-    if has_hrv && run.due("hrv", &item, day)? {
+    if has_hrv && run.due_since("hrv", &item, day, later)? {
         run.ask("hrv", &item, garmin.read(GarminAsk::Hrv(day)))
             .await?;
     }
@@ -350,7 +400,7 @@ async fn wellness_day(
         ("stress", GarminAsk::Stress(day), true),
         ("training_status", GarminAsk::TrainingStatus(day), true),
     ] {
-        if possible && run.due(kind, &item, day)? {
+        if possible && run.due_since(kind, &item, day, later)? {
             run.ask(kind, &item, garmin.read(ask)).await?;
         }
     }
