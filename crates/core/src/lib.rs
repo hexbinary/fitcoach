@@ -23,7 +23,7 @@ pub use strength::{
 };
 
 /// Raised whenever the same original data would give other records.
-pub const RULES: i64 = 3;
+pub const RULES: i64 = 4;
 
 /// Turns original data into clean records, in a fixed order.
 #[must_use]

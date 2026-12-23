@@ -25,7 +25,20 @@ pub(crate) fn sessions(raw: &Raw, records: &mut Records) -> Vec<Session> {
         let id = format!("peloton:{item}");
         let graph = graphs.get(item.as_str()).copied().unwrap_or(&Value::Null);
         match session(id.clone(), value, graph) {
-            Ok(session) => sessions.push(session),
+            Ok(mut session) => {
+                if let Some((zone, offset)) = zone_offset(value, session.start)
+                    && offset != session.offset
+                {
+                    let apart = (session.offset.seconds() - offset.seconds()).abs() / 60;
+                    records.doubt(
+                        &id,
+                        "utc_offset_s",
+                        &format!("the bike's clock was {apart} minutes off its time zone, {zone}"),
+                    );
+                    session.offset = offset;
+                }
+                sessions.push(session);
+            }
             Err(why) => records.cannot_read(id, "recording", why),
         }
     }
@@ -70,6 +83,18 @@ fn session(id: String, value: &Value, graph: &Value) -> Result<Session, &'static
 
 fn seconds(value: &Value) -> Option<Timestamp> {
     Timestamp::from_second(value.as_i64()?).ok()
+}
+
+/// The offset from the time zone the workout names, which doesn't depend
+/// on the bike's clock being right. `Etc/UTC` is what a workout says when
+/// it knows nothing better, so it counts as no zone.
+fn zone_offset(value: &Value, at: Timestamp) -> Option<(&str, Offset)> {
+    let name = value["timezone"].as_str()?;
+    if matches!(name, "Etc/UTC" | "UTC" | "Etc/GMT" | "GMT") {
+        return None;
+    }
+    let zone = jiff::tz::TimeZone::get(name).ok()?;
+    Some((name, zone.to_offset(at)))
 }
 
 /// The bike says what its own clock showed when the workout was made. The

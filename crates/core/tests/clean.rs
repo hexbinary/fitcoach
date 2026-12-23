@@ -392,3 +392,40 @@ fn the_order_of_the_input_does_not_matter() {
     pelotons.reverse();
     assert_eq!(sessions(garmins, pelotons), one);
 }
+
+#[test]
+fn a_workout_s_time_zone_wins_over_a_wrong_bike_clock() {
+    // 4 March is still winter time in Los Angeles: eight hours behind UTC.
+    // The bike's clock in the helper says seven.
+    let mut workout = peloton("a", "cycling", 0, 30);
+    workout.1["timezone"] = json!("America/Los_Angeles");
+    let records = sessions(vec![], vec![workout]);
+    let ride = only(&records);
+    assert_eq!(ride.utc_offset_s, -8 * 3600);
+    assert_eq!(
+        records.issues,
+        [doubt(
+            "peloton:a",
+            "utc_offset_s",
+            "the bike's clock was 60 minutes off its time zone, America/Los_Angeles"
+        )]
+    );
+}
+
+#[test]
+fn a_clock_that_agrees_or_a_zone_that_says_nothing_raises_no_doubt() {
+    let mut agrees = peloton("a", "cycling", 0, 30);
+    agrees.1["timezone"] = json!("America/Denver");
+    let mut utc = peloton("b", "cycling", 60, 30);
+    utc.1["timezone"] = json!("Etc/UTC");
+    let mut unknown = peloton("c", "cycling", 120, 30);
+    unknown.1["timezone"] = json!("Nowhere/Atall");
+    let records = sessions(vec![], vec![agrees, utc, unknown]);
+    assert!(
+        records
+            .activities
+            .iter()
+            .all(|a| a.utc_offset_s == -7 * 3600)
+    );
+    assert_eq!(records.issues, []);
+}

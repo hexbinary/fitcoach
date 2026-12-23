@@ -10,7 +10,9 @@ publish.workspace = true
 
 [dependencies]
 fitcoach-api.workspace = true
-jiff.workspace = true
+# The time zone database built in, so a zone name gives its offset with
+# no files read.
+jiff = { workspace = true, features = ["tzdb-bundle-always"] }
 serde_json.workspace = true
 
 [lints]

@@ -16,7 +16,7 @@ A crate is added only when writing it ourselves would be worse. Versions match s
 | `rusqlite` | store, mobile | SQLite, built in (`bundled`), so every install has the same version. `cache` reuses prepared statements; `fallible_uint` stores unsigned sizes with a range check |
 | `zstd` | store, app | Compresses the original data; reads v2's files |
 | `sha2` | store, app, mobile | Checksums of the original data and media files; ids made from what was entered. The same crate spinstack uses |
-| `jiff` | all | Times. The same crate spinstack and connectstack use. The app also turns on the system's time zone, to know which day it is; `api` turns on `serde`, for times in entered data |
+| `jiff` | all | Times. The same crate spinstack and connectstack use. The app also turns on the system's time zone, to know which day it is; `api` turns on `serde`, for times in entered data; `core` builds in the time zone database (`tzdb-bundle-always`), so a Peloton workout's zone name gives its offset without reading files |
 | `connectstack` | sources | Garmin. Ours |
 | `spinstack` | sources | Peloton. Ours |
 | `tokio` | app, tests | Runs the two libraries, which are async, and `fitcoach serve`. One thread; reads and writes of the data folder run on its blocking pool |
