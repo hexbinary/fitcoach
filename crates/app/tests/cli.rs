@@ -493,3 +493,35 @@ fn an_unfinished_sync_is_said_with_the_weeks() {
         serde_json::json!(["garmin"])
     );
 }
+
+#[test]
+fn gaps_say_how_long_and_what_is_unknown() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().join("data");
+    athlete(&home, &tmp.path().join("landing"));
+    let list = |args: &[&str]| fitcoach(&home, &[&["gaps"], args].concat());
+
+    let running = json(&list(&["--date", "2030-01-30"]).stdout);
+    assert_eq!(
+        (&running["found"], &running["min_days"]),
+        (&0.into(), &7.into())
+    );
+
+    // Nothing after 30 January, and no watch either.
+    let out = list(&["--date", "2030-02-20"]);
+    assert!(out.stdout.len() < 1_000, "{} bytes", out.stdout.len());
+    assert_eq!(
+        json(&out.stdout)["gaps"],
+        serde_json::json!([{
+            "last_session": "2030-01-30", "next_session": null, "ongoing": true, "days": 20,
+            "watch_days": 0, "weekly_before": { "sessions": 7.0, "minutes": 315 },
+            "weeks_after": null,
+        }])
+    );
+    // One ride, then only runs.
+    let rides = json(&list(&["--date", "2030-01-30", "--sport", "ride"]).stdout);
+    assert_eq!(rides["gaps"][0]["days"], 28);
+    assert_eq!(rides["gaps"][0]["inside"]["run"]["sessions"], 28);
+    assert_eq!(rides["gaps"][0]["weekly_before"], serde_json::Value::Null);
+    assert_eq!(list(&["--min-days", "0"]).status.code(), Some(2));
+}

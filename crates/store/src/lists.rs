@@ -76,6 +76,8 @@ pub struct SessionRow {
     pub sport: String,
     /// The training time, unless it is doubtful.
     pub duration_s: Option<f64>,
+    /// Whether it was logged as physio.
+    pub physio: bool,
     /// Whether it may be the same as another one.
     pub possible_duplicate: bool,
 }
@@ -159,6 +161,8 @@ impl RecordReader {
                  case when exists (select 1 from issue
                      where about = a.id and field = 'duration_s') then null
                  else duration_s end,
+                 exists (select 1 from strength_session s
+                     where a.id in (s.id, s.activity_id) and s.kind = 'physio'),
                  exists (select 1 from issue
                      where about = a.id and reason like 'possible duplicate of %')
              from activity a where local_date <= ?1 order by local_date, start_utc, id",
@@ -168,7 +172,8 @@ impl RecordReader {
                 local_date: row.get(0)?,
                 sport: row.get(1)?,
                 duration_s: row.get(2)?,
-                possible_duplicate: row.get(3)?,
+                physio: row.get(3)?,
+                possible_duplicate: row.get(4)?,
             })
         })?;
         Ok(rows.collect::<Result<_, _>>()?)

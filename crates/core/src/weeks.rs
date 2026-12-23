@@ -16,6 +16,8 @@ pub struct Session {
     pub sport: Sport,
     /// The training time. `None` is unknown.
     pub seconds: Option<f64>,
+    /// Whether it was logged as physio, whatever its sport.
+    pub physio: bool,
     /// Whether it may be the same as another one.
     pub possible_duplicate: bool,
 }
@@ -32,7 +34,7 @@ pub struct Total {
 }
 
 impl Total {
-    fn add(&mut self, session: &Session) {
+    pub(crate) fn add(&mut self, session: &Session) {
         self.sessions += 1;
         match session.seconds {
             Some(seconds) => self.seconds += seconds,
@@ -69,10 +71,10 @@ pub struct Week {
 #[must_use]
 pub fn monday(day: Date) -> Date {
     let since = day.weekday().since(Weekday::Monday);
-    later(day, -i64::from(since))
+    days_later(day, -i64::from(since))
 }
 
-fn later(day: Date, days: i64) -> Date {
+pub(crate) fn days_later(day: Date, days: i64) -> Date {
     day.saturating_add(SignedDuration::from_hours(24 * days))
 }
 
@@ -90,7 +92,7 @@ pub fn weeks(sessions: &[Session], watch: &BTreeSet<Date>, known_through: Date) 
     let mut weeks: BTreeMap<Date, Week> = BTreeMap::new();
     let mut at = monday(first);
     loop {
-        let sunday = later(at, 6);
+        let sunday = days_later(at, 6);
         weeks.insert(
             at,
             Week {
@@ -103,7 +105,7 @@ pub fn weeks(sessions: &[Session], watch: &BTreeSet<Date>, known_through: Date) 
                 possible_duplicates: 0,
             },
         );
-        let next = later(at, 7);
+        let next = days_later(at, 7);
         // The second is for the end of the calendar.
         if next > last || next == at {
             break;

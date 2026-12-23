@@ -18,6 +18,7 @@ fn done(day: i8, sport: Sport, minutes: Option<f64>) -> Session {
         date: march(day),
         sport,
         seconds: minutes.map(|m| m * 60.0),
+        physio: false,
         possible_duplicate: false,
     }
 }

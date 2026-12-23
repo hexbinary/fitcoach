@@ -100,6 +100,19 @@ enum Command {
         #[command(flatten)]
         asked: facts::Asked,
     },
+    /// Breaks in training, newest first: how long, what was done in them,
+    /// and the weeks before and after. No cause is given. Walks, mobility
+    /// and physio do not end one.
+    Gaps {
+        #[command(flatten)]
+        asked: facts::Asked,
+        /// Breaks from this sport alone, whatever else was done.
+        #[arg(long, value_parser = list::sport)]
+        sport: Option<Sport>,
+        /// Only from this many full days on. Otherwise 7.
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..=365))]
+        min_days: Option<u32>,
+    },
     /// List strength and physio sessions, newest first, each set in one
     /// short line in the athlete's weight unit.
     Strength {
@@ -387,6 +400,16 @@ fn run(command: Command) -> Result<Outcome, AppError> {
         Command::Weeks { asked } => {
             let now = jiff::ZonedDateTime::now();
             let value = facts::weeks(&folder, &asked, now.date(), now.time_zone())?;
+            Ok((value, 0))
+        }
+        Command::Gaps {
+            asked,
+            sport,
+            min_days,
+        } => {
+            let now = jiff::ZonedDateTime::now();
+            let (today, zone) = (now.date(), now.time_zone());
+            let value = facts::gaps(&folder, &asked, sport, min_days, today, zone)?;
             Ok((value, 0))
         }
         Command::Strength { range } => Ok((strength::sessions(&folder, &range)?, 0)),

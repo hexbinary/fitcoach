@@ -4,10 +4,11 @@
 //! does not read files, the network or the clock. [`clean`] turns what
 //! Garmin and Peloton said into one list of what happened (ADR-0003).
 //! [`check`] decides whether entered data makes sense (ADR-0004). [`weeks`]
-//! adds up the training (ADR-0009).
+//! adds up the training and [`gaps`] finds where it stopped (ADR-0009).
 
 pub mod check;
 mod days;
+pub mod gaps;
 mod garmin;
 mod json;
 mod merge;
