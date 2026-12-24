@@ -49,6 +49,7 @@ fitcoach strength                # strength and physio sessions, set by set
 fitcoach progress                # a suggested next weight per exercise, with the reason
 fitcoach document add <file> ...  # keep a report, paper or book (docs/documents.md)
 fitcoach search tendon loading   # find passages in them, each with its source
+fitcoach result history ferritin # one lab test over time, once you accepted the values
 fitcoach serve --owner <login>   # answer your phone and laptop (docs/serve.md)
 fitcoach rebuild                 # make the activities and days again from the original data
 fitcoach import-v2 <folder>      # bring in raw files kept by fitcoach-v2

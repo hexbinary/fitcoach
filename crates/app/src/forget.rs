@@ -9,7 +9,7 @@ use jiff::Timestamp;
 use serde_json::{Value, json};
 
 use crate::fail::AppError;
-use crate::{library, rebuild};
+use crate::{library, rebuild, results};
 
 /// At most this many items are named; the rest are counted.
 const NAMED: usize = 20;
@@ -92,6 +92,16 @@ pub(crate) fn forget(folder: &DataFolder, asked: &Asked<'_>) -> Result<Value, Ap
     value["done"] = true.into();
     value["media_files_removed"] = removed.into();
     value["activities_now"] = rebuilt["activities"].clone();
+    let gone: Vec<&str> = forgot
+        .items
+        .iter()
+        .filter(|(item_kind, _)| asked.source == Source::Entered && item_kind == kind::DOCUMENT)
+        .map(|(_, item)| item.as_str())
+        .collect();
+    let taken = results::taken_from(&raw, &gone)?;
+    if taken > 0 {
+        value["results_kept_from_it"] = taken.into();
+    }
     value["earlier_backups"] = json!(backups(folder));
     value["message"] = "deleted for good here; backups made before now still hold it".into();
     if !scrubbed {

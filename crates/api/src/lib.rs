@@ -31,6 +31,8 @@ pub mod kind {
     pub const MEDIA: &str = "media";
     /// [`super::Document`], by the checksum of its files.
     pub const DOCUMENT: &str = "document";
+    /// [`super::TestResult`], by an id made from where it is printed.
+    pub const RESULT: &str = "result";
     /// [`super::Settings`], always the item [`super::SETTINGS_ITEM`].
     pub const SETTINGS: &str = "settings";
 }
@@ -666,6 +668,67 @@ pub struct Document {
     /// The documents this one takes over from.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub replaces: Vec<String>,
+}
+
+/// How a result stands (ADR-0011 §2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Standing {
+    /// Read from a document, and waiting for the athlete.
+    Proposed,
+    /// The athlete says it is right.
+    Accepted,
+    /// The athlete says it is not.
+    Rejected,
+}
+
+impl Standing {
+    /// All of them.
+    pub const ALL: [Self; 3] = [Self::Proposed, Self::Accepted, Self::Rejected];
+
+    /// The name used in the formats.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Proposed => "proposed",
+            Self::Accepted => "accepted",
+            Self::Rejected => "rejected",
+        }
+    }
+}
+
+/// One result of a laboratory test or a body scan, as it is printed
+/// (ADR-0011).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TestResult {
+    /// [`FORMAT`].
+    pub format: u32,
+    /// Who entered this version.
+    pub by: By,
+    /// The test's name.
+    pub test: String,
+    /// The value, such as `5.60`, `<5` or `Negative`.
+    pub value: String,
+    /// The unit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
+    /// The laboratory's reference range, such as `4.0-11.0` or `>59`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub range: Option<String>,
+    /// The laboratory's own mark, such as `H`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flag: Option<String>,
+    /// When it was measured: `YYYY-MM-DD`, `YYYY-MM`, `YYYY` or `unknown`.
+    pub date: String,
+    /// The document it is printed in: a [`Document`] item.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub document: Option<String>,
+    /// The page of that document, from 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<u32>,
+    /// How it stands.
+    pub standing: Standing,
 }
 
 /// The athlete's settings.

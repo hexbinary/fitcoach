@@ -17,6 +17,7 @@ mod paths;
 mod phone;
 mod progress;
 mod rebuild;
+mod results;
 mod serve;
 mod strength;
 mod sync;
@@ -196,6 +197,12 @@ enum Command {
     Document {
         #[command(subcommand)]
         action: document::Action,
+    },
+    /// Laboratory results and body scans. What was read from a document only
+    /// counts once the athlete accepted it.
+    Result {
+        #[command(subcommand)]
+        action: results::Action,
     },
     /// Find passages in documents by their words. Published knowledge only,
     /// unless another shelf is asked for. The text is for finding a place:
@@ -470,6 +477,7 @@ fn run(command: Command) -> Result<Outcome, AppError> {
         }
         Command::Upgrade { backup_to } => upgrade(&folder, backup_to),
         Command::Document { action } => document::run(&folder, action),
+        Command::Result { action } => results::run(&folder, action),
         Command::Search { words, asked } => {
             Ok((library::search(&folder, &words.join(" "), &asked)?, 0))
         }

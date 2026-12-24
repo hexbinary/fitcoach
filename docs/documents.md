@@ -42,7 +42,34 @@ fitcoach document open 3f9a21c07b4e              # the original
 - `"read": "recognised"` means the text came from a scan, so letters can be wrong.
 - **The text is for finding a page, not for reading a number.** Extraction mixes up the rows of a table. Look at the page itself with `page` or `open`.
 
+## Lab results and body scans
+Values are copied from a page as they are printed, and count only once you accept them ([ADR-0011](adr/0011-results.md)). Claude can read a page and propose them, or you type them in:
+
+```json
+{
+  "document": "3f9a21c07b4e",
+  "date": "2030-02-03",
+  "results": [
+    { "page": 1, "test": "Ferritin", "value": "55", "unit": "ug/L", "range": "30-400" }
+  ]
+}
+```
+
+```sh
+fitcoach result propose --by claude --file rows.json   # kept, and compared with the page
+fitcoach result list --standing proposed               # what waits for you
+fitcoach result accept --document 3f9a21c07b4e --by athlete
+fitcoach result correct r-0a1b2c3d4e5f --value 65 --by athlete
+fitcoach result history ferritin                       # over time, in one unit
+```
+
+- **Compare each value with the original before you accept.** The check finds a number that is not on the page. It can't see a right number beside the wrong test.
+- Accepting a whole document takes only what was found on its page. The rest you decide one by one.
+- `result add` keeps what you type in yourself; `document` and `page` can be left out.
+- A test is followed under its usual names, and units are converted when that is safe. Otherwise it says so.
+
 ## Privacy
+- **A page that Claude reads is sent to Anthropic.** For your own records, decide that each time.
 - Text is taken on your computer. Nothing is sent anywhere.
 - `search` leaves your own records out unless you ask for them. That is a habit, not a lock: a Claude session that can run commands here can ask too.
 - `fitcoach serve` does not show documents.

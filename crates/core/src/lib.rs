@@ -7,7 +7,8 @@
 //! adds up the training and [`gaps`] finds where it stopped, and
 //! [`recovery`] compares the last nights with the usual ones (ADR-0009).
 //! [`library`] cuts documents into passages and asks for them by their words
-//! (ADR-0010).
+//! (ADR-0010), and [`results`] compares and converts laboratory results
+//! (ADR-0011).
 
 pub mod check;
 mod days;
@@ -20,6 +21,7 @@ pub mod next;
 mod peloton;
 mod records;
 pub mod recovery;
+pub mod results;
 mod sport;
 mod strength;
 pub mod watch;

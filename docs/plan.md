@@ -147,7 +147,7 @@ As of 2026-12-24. Update this with every step.
 | Late watch uploads | Built, outside the steps: a gap of any length fills in ([ADR-0008](adr/0008-late-watch-uploads.md)), and the pages and `status` say when watch data has stopped |
 | Hourly sync | Not set up. `fitcoach sync` is run by hand |
 | B3b · Training facts | Done: weeks, gaps and recovery ([ADR-0009](adr/0009-training-facts.md)) |
-| B4 · Documents and knowledge base | Pieces 1 to 3 are done ([documents.md](documents.md)). Piece 4 waits for the owner's questions. Piece 5 is next |
+| B4 · Documents and knowledge base | Pieces 1 to 3 are built ([documents.md](documents.md)). Piece 4 has its public eval, and waits for the owner's documents and questions. Piece 5 is built on a proposed decision ([ADR-0011](adr/0011-results.md)) |
 | B5a, B3c, B5b, L1 to L3 | Not started. L1 can start |
 
 ### Build track
@@ -183,7 +183,7 @@ After piece 2 the replay (L1) can start.
 2. **Text and pages.** Text from PDF, scans, Word, EPUB and Markdown, by page or chapter; `document outline`; and `document page`, a page as an image. Check: every page of the real files has text or is listed as having none; a sample is compared with the originals by eye; generated files, one of them a scan, do the same in public.
 3. **Search and cite.** `search` and `document show`. Check: each result opens at the place it names; the shelves never mix; replaced and forgotten text is in no result, and forgotten text is in no file of the data folder outside `backups`; answers stay within their size.
 4. **Real content and the search evals.** Check: about 30 real questions, written before piece 3 and without looking at the documents, each with the document that answers it. If the right one is in the first five for at least 27, words are enough. If not, the misses decide what to add. A smaller public set uses invented documents. Books are added after this.
-5. **Results.** One format for lab results and body scans, typed in or proposed by Claude, checked by code and accepted by the athlete; one test's history over time. Needs its own ADR. Check: a value that is not on its page is caught; nothing unaccepted is used; names and units from different labs join correctly in worked examples.
+5. **Results.** One format for lab results and body scans, typed in or proposed by Claude, checked by code and accepted by the athlete; one test's history over time ([ADR-0011](adr/0011-results.md)). Check: a value that is not on its page is caught; nothing unaccepted is used; names and units from different labs join correctly in worked examples.
 
 Claude reads the documents, so there is no parser per lab or clinic. The instructions it follows are written with the loop.
 

@@ -277,7 +277,7 @@ fn made_id(item_kind: &str, value: &Value) -> String {
     }
 }
 
-const fn by_name(by: By) -> &'static str {
+pub(crate) const fn by_name(by: By) -> &'static str {
     match by {
         By::Athlete => "athlete",
         By::Claude => "claude",

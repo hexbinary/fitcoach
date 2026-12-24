@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use fitcoach_api::{
     By, Document, Exercise, FORMAT, Load, LoggedSet, Media, MediaRef, MediaType, Mode, Origin,
-    PlannedSession, Settings, Shelf, StrengthLog, TextIs, Unit,
+    PlannedSession, Settings, Shelf, Standing, StrengthLog, TestResult, TextIs, Unit,
 };
 use jiff::{SignedDuration, Timestamp};
 
@@ -418,6 +418,43 @@ fn partial_date(text: &str) -> bool {
             b.is_ascii_digit()
         }
     }) && whole.parse::<jiff::civil::Date>().is_ok()
+}
+
+/// Checks one result (ADR-0011 §1 and §2). Whether it is on its page is not
+/// a problem but something to tell: [`crate::results::compare`].
+#[must_use]
+pub fn result(result: &TestResult) -> Problems {
+    let mut p = Vec::new();
+    format(result.format, &mut p);
+    name("test", &result.test, &mut p);
+    name("value", &result.value, &mut p);
+    for (field, value) in [
+        ("unit", &result.unit),
+        ("range", &result.range),
+        ("flag", &result.flag),
+    ] {
+        if let Some(value) = value {
+            name(field, value, &mut p);
+        }
+    }
+    if !partial_date(&result.date) {
+        p.push("date: YYYY-MM-DD, YYYY-MM, YYYY or unknown".to_owned());
+    }
+    if result.document.is_some() != result.page.is_some() {
+        p.push("page: a document and its page go together".to_owned());
+    }
+    if result.page == Some(0) {
+        p.push("page: from 1".to_owned());
+    }
+    if result.by == By::Claude {
+        if result.standing != Standing::Proposed {
+            p.push("standing: only the athlete accepts or rejects".to_owned());
+        }
+        if result.document.is_none() {
+            p.push("document: needed for what is read from one".to_owned());
+        }
+    }
+    p
 }
 
 /// Checks settings.
