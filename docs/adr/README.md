@@ -14,4 +14,4 @@ One file per decision, numbered. An accepted ADR is never edited: a later one su
 | [0008](0008-late-watch-uploads.md) | A day is final once it was read after a later day had data, so a late watch upload fills every day | accepted |
 | [0009](0009-training-facts.md) | Weekly totals, gaps and recovery are worked out when asked, and say how complete they are | accepted |
 | [0010](0010-documents-and-search.md) | Documents and published knowledge: originals as files on two separate shelves, text taken on this computer, searched by words | accepted |
-| [0011](0011-results.md) | Lab results and body scans: copied as printed, checked against the page, used once the athlete accepts them | proposed |
+| [0011](0011-results.md) | Lab results and body scans: copied as printed, checked against the page, used once the athlete accepts them | accepted |

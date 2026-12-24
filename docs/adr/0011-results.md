@@ -1,6 +1,6 @@
 # ADR-0011: A result is copied as printed, checked against its page, and used once the athlete accepts it
 
-- **Status:** proposed (2026-12-24)
+- **Status:** accepted (2026-12-24)
 - **Decides:** how lab results and body scans become values fitcoach can use, and how one test is followed over time.
 - **Builds on:** ADR-0004 (entered data), ADR-0010 §6 (Claude reads, code checks, the athlete accepts).
 
