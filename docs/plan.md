@@ -130,7 +130,7 @@ The test: **would we need this whatever the loop looks like?** Everything on the
 | Raw storage | Modes and return ramps |
 | Activities, wellness days, workout samples | Readiness and progression rules |
 | Standard calculations | Message timing and wording |
-| Documents: storage and text extraction | Which facts are taken from each document |
+| Documents: storage, text extraction, and a checked place for results | Which other facts are taken from each document |
 | Knowledge base: add, search, cite | Findings |
 | Read-only tools for Claude | Tools that change the plan |
 | Exercise catalog, strength and physio logs, the logging screen | Progression beyond a labelled default |
@@ -147,7 +147,7 @@ As of 2026-12-23. Update this with every step.
 | Late watch uploads | Built, outside the steps: a gap of any length fills in ([ADR-0008](adr/0008-late-watch-uploads.md)), and the pages and `status` say when watch data has stopped |
 | Hourly sync | Not set up. `fitcoach sync` is run by hand |
 | B3b · Training facts | Done: weeks, gaps and recovery ([ADR-0009](adr/0009-training-facts.md)) |
-| B4 · Documents and knowledge base | Next. Needs its ADR |
+| B4 · Documents and knowledge base | In progress ([ADR-0010](adr/0010-documents-and-search.md)) |
 | B5a, B3c, B5b, L1 to L3 | Not started. L1 can start |
 
 ### Build track
@@ -166,7 +166,7 @@ Each step is small, tested, and used by an eval or the learn track before the ne
 | **S2 · Logging on the phone** | `fitcoach serve` over Tailscale ([ADR-0005](adr/0005-server.md)) and the iPhone app's logging screen ([ADR-0006](adr/0006-iphone-app.md)): filled in from the plan, one tap per set, timers, drafts, works offline | Real sessions logged in the gym; a log sent twice is stored once |
 | **S3 · Strength history** | History per exercise and a suggested next weight, from the earlier coach's rule, labelled as a default with its source. Laptop pages to read it | Worked examples; the replay |
 | **B3b · Training facts** | What it adds up to, without thresholds: time and count by sport per week, gaps and returns, and recovery against the athlete's own usual, each with how complete it is ([ADR-0009](adr/0009-training-facts.md)) | Data evals, worked examples |
-| **B4 · Documents and knowledge base** | Store, extract text, add, search, cite. The coaching method is its first content | Search evals |
+| **B4 · Documents and knowledge base** | Store, extract text, add, search, cite, with personal records and published knowledge kept apart ([ADR-0010](adr/0010-documents-and-search.md)). Its first content is saved paper and video summaries and the athlete's medical records; the coaching method joins when L2 has written it | Search evals |
 | **B5a · First tools for Claude** | The facts of B3b, the lists that exist and the document search of B4, read-only over MCP. Nothing else | The first coach evals |
 | **B3c · Thresholds and load** | Dated thresholds, heart-rate zones, per-sample load. Only when the replay or the weekly review needs them. ATL/CTL/TSB and per-sport metrics wait until something uses them | Published worked examples |
 | **B5b · The rest of the tools** | One activity, trends: what B5a turns out to lack | Coach evals |
@@ -177,6 +177,15 @@ Each step is small, tested, and used by an eval or the learn track before the ne
 3. **Recovery.** Check: worked by hand for a few days, some with nights missing.
 
 After piece 2 the replay (L1) can start.
+
+**B4 in pieces**, each with its command and tests. Real documents stay in the data folder, and checks on them stay private:
+1. **Store.** `document add`, `list` and `open`, for single files and a book in several files, with `verify`, `backup` and `forget` covering documents. Check: the same file added twice is stored once; a damaged file is found; a restored backup has every document.
+2. **Text and pages.** Text from PDF, scans, Word, EPUB and Markdown, by page or chapter; `document outline`; and `document page`, a page as an image. Check: every page of the real files has text or is listed as having none; a sample is compared with the originals by eye; generated files, one of them a scan, do the same in public.
+3. **Search and cite.** `search` and `document show`. Check: each result opens at the place it names; the shelves never mix; replaced and forgotten text is in no result, and forgotten text is in no file of the data folder outside `backups`; answers stay within their size.
+4. **Real content and the search evals.** Check: about 30 real questions, written before piece 3 and without looking at the documents, each with the document that answers it. If the right one is in the first five for at least 27, words are enough. If not, the misses decide what to add. A smaller public set uses invented documents. Books are added after this.
+5. **Results.** One format for lab results and body scans, typed in or proposed by Claude, checked by code and accepted by the athlete; one test's history over time. Needs its own ADR. Check: a value that is not on its page is caught; nothing unaccepted is used; names and units from different labs join correctly in worked examples.
+
+Claude reads the documents, so there is no parser per lab or clinic. The instructions it follows are written with the loop.
 
 ### Learn track
 
