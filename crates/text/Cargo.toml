@@ -1,0 +1,50 @@
+[package]
+name = "fitcoach-text"
+description = "Takes the text out of documents, page by page, on this computer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+miniz_oxide.workspace = true
+thiserror.workspace = true
+
+# What macOS has built in: PDFKit reads and draws PDFs, Vision recognises
+# text, ImageIO reads and writes images (ADR-0010).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
+objc2-core-foundation.workspace = true
+objc2-core-graphics.workspace = true
+objc2-foundation.workspace = true
+objc2-image-io.workspace = true
+objc2-pdf-kit.workspace = true
+objc2-vision.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+# The workspace's lints, except that calling macOS needs `unsafe`. Only
+# `mac.rs` has any.
+[lints.rust]
+unsafe_code = "allow"
+missing_docs = "warn"
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+unused_qualifications = "warn"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+undocumented_unsafe_blocks = "warn"
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"

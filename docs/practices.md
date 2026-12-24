@@ -23,6 +23,8 @@ A crate is added only when writing it ourselves would be worse. Versions match s
 | `tokio` | app, tests | Runs the two libraries, which are async, and `fitcoach serve`. One thread; reads and writes of the data folder run on its blocking pool |
 | `askama` | app | The laptop pages (ADR-0005): templates checked when the program is built, with HTML escaped by default. Without its config file support |
 | `axum` | app | `fitcoach serve` (ADR-0005). HTTP/1 only, without its JSON and form extras: bodies are read as bytes and checked like any entered data |
+| `miniz_oxide` | text | Unpacks e-books, which are zip files (ADR-0010). Already built for connectstack |
+| `objc2` and its `objc2-*` framework crates | text, macOS only | Call what macOS has built in (ADR-0010): PDFKit reads and draws PDFs, Vision recognises text in scans, ImageIO reads photos and writes PNG. The alternatives were a much larger PDF library or a separate install |
 | `uniffi` | mobile | Swift bindings for the phone's Rust core (ADR-0006), from Mozilla. MPL-2.0, used unmodified. Its `cli` feature builds `uniffi-bindgen`, which only `make ios` runs |
 | `tower` | tests | Calls the server's routes directly, with no network |
 | `serde` | sources, api, app, mobile | Reads the settings of the `connectstack` and `spinstack` commands, and the formats of entered data |
