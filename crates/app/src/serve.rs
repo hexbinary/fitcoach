@@ -17,7 +17,7 @@ use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, put};
 use fitcoach_api::{By, kind};
 use fitcoach_core::check;
-use fitcoach_store::{DataFolder, MediaStore, RawStore};
+use fitcoach_store::{DataFolder, MediaStore, RawStore, Source};
 use jiff::Timestamp;
 use jiff::civil::Date;
 use serde::Deserialize;
@@ -363,6 +363,15 @@ async fn add_file(
 async fn file(State(shared): State<Arc<Shared>>, Path(name): Path<String>) -> Response {
     let found = tokio::task::spawn_blocking(move || {
         let (hash, ext) = media_name(&name)?;
+        // Documents are kept next to images and videos, and are not shown
+        // here (ADR-0010 §7).
+        let known = match RawStore::open_existing(&shared.folder)? {
+            Some(raw) => raw.latest(Source::Entered, kind::MEDIA, hash)?.is_some(),
+            None => false,
+        };
+        if !known {
+            return Err(AppError::invalid(format!("there is no file {name}")));
+        }
         let path = MediaStore::of(&shared.folder)
             .path(hash, ext)
             .map_err(|err| AppError::invalid(err.to_string()))?;

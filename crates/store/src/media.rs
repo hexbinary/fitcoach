@@ -23,6 +23,12 @@ pub enum MediaError {
     /// Not a name this store would give a file.
     #[error("media: {0} is not a checksum and extension")]
     Name(String),
+    /// It is not in the folder.
+    #[error("media: the file {0} is missing")]
+    Missing(String),
+    /// Its content is not what its name says.
+    #[error("media: the file {0} is damaged")]
+    Damaged(String),
 }
 
 /// A file that was stored.
@@ -112,6 +118,22 @@ impl MediaStore {
             return Err(MediaError::Name(hash.to_owned()));
         }
         Ok(self.root.join(&hash[..2]).join(format!("{hash}.{ext}")))
+    }
+
+    /// Where a file is kept, once its content was checked against its name.
+    ///
+    /// # Errors
+    ///
+    /// If it is missing or damaged.
+    pub fn checked(&self, hash: &str, ext: &str) -> Result<PathBuf, MediaError> {
+        let path = self.path(hash, ext)?;
+        if !path.exists() {
+            return Err(MediaError::Missing(hash.to_owned()));
+        }
+        if checksum_of(&path)?.0 != hash {
+            return Err(MediaError::Damaged(hash.to_owned()));
+        }
+        Ok(path)
     }
 
     /// Every stored file: its checksum and path.
@@ -210,7 +232,12 @@ impl MediaStore {
     }
 }
 
-fn checksum_of(path: &Path) -> std::io::Result<(String, u64)> {
+/// A file's SHA-256 in lowercase hex, and its size.
+///
+/// # Errors
+///
+/// If it cannot be read.
+pub fn checksum_of(path: &Path) -> std::io::Result<(String, u64)> {
     let mut file = std::fs::File::open(path)?;
     let mut hasher = Sha256::new();
     let mut buffer = vec![0; 1 << 16];
@@ -240,7 +267,9 @@ fn copy_private(from: &Path, to: &Path) -> std::io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt as _;
-        options.mode(0o600);
+        // Read-only: a program that opens it, such as Preview, cannot save
+        // over it.
+        options.mode(0o400);
     }
     let mut out = options.open(to)?;
     std::io::copy(&mut std::fs::File::open(from)?, &mut out)?;
@@ -296,7 +325,18 @@ mod tests {
         assert_eq!(media.backup(&backup).unwrap(), 1);
         assert_eq!(media.backup(&backup).unwrap(), 0);
         let path = media.path(&stored.hash, "mp4").unwrap();
+        assert!(std::fs::metadata(&path).unwrap().permissions().readonly());
+        assert_eq!(media.checked(&stored.hash, "mp4").unwrap(), path);
+        std::fs::remove_file(&path).unwrap();
+        assert!(matches!(
+            media.checked(&stored.hash, "mp4"),
+            Err(MediaError::Missing(_))
+        ));
         std::fs::write(&path, b"changed").unwrap();
+        assert!(matches!(
+            media.checked(&stored.hash, "mp4"),
+            Err(MediaError::Damaged(_))
+        ));
         assert_eq!(media.verify().unwrap().problems.len(), 1);
         assert!(media.remove(&stored.hash).unwrap());
         assert_eq!(media.files().unwrap(), []);

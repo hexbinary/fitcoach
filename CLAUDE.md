@@ -63,14 +63,17 @@ This covers code, tests, docs, examples and commit messages.
 ## Layout
 One program, `fitcoach`, from a workspace of small crates:
 - `crates/store`: the data folder, `raw.db` with the original data (what
-  was entered too, ADR-0004), `media/` with images and videos (ADR-0007),
-  and `fitcoach.db` with the records. Knows nothing about what Garmin's and
+  was entered too, ADR-0004), `media/` with images, videos (ADR-0007) and
+  documents (ADR-0010), and `fitcoach.db` with the records. Knows nothing about what Garmin's and
   Peloton's data means, or about Claude.
 - `crates/api`: the formats of what a person enters, shared with the server
   and the phone (ADR-0005). Describes only; checks are in `core`.
 - `crates/core`: what is worked out from the data, such as merging recordings
   (ADR-0003). It does no I/O: no files, database, network or clock. Raise
   `RULES` when the same raw data would give other records.
+- `crates/text`: takes the text out of documents, page by page, and draws a
+  page (ADR-0010). `mac.rs` calls Apple's frameworks and is the only code
+  here with `unsafe`. The text is for finding a place, never for values.
 - `crates/app`: the program. Connects the others; no calculations in it.
   `fitcoach serve` is part of it (ADR-0005): the phone and the browser
   call the same functions as the commands. The laptop pages are drawn here

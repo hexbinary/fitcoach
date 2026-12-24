@@ -518,6 +518,8 @@ impl RawStore {
             });
         }
         let at = stamp(at).ok_or_else(|| RawError::Time("forgetting".to_owned()))?;
+        // Overwritten, not only marked as free (ADR-0010 §8).
+        self.db.pragma_update(None, "secure_delete", true)?;
         let tx = self
             .db
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
@@ -552,6 +554,16 @@ impl RawStore {
         )?;
         tx.commit()?;
         Ok(forgot)
+    }
+
+    /// Empties the write-ahead file, where deleted content could still be.
+    /// Whether it worked: another program reading the store prevents it.
+    ///
+    /// # Errors
+    ///
+    /// If the database refuses.
+    pub fn scrub(&self) -> Result<bool, RawError> {
+        Ok(scrub(&self.db)?)
     }
 
     /// Starts a batch: everything recorded in it is kept, or nothing.
@@ -1054,6 +1066,13 @@ pub(crate) fn private_file(path: &Path) -> std::io::Result<()> {
         options.mode(0o600);
     }
     options.open(path).map(drop)
+}
+
+/// Moves the write-ahead file into the database and empties it.
+pub(crate) fn scrub(db: &Connection) -> rusqlite::Result<bool> {
+    db.query_row("pragma wal_checkpoint(truncate)", [], |row| {
+        Ok(row.get::<_, i64>(0)? == 0)
+    })
 }
 
 #[cfg(test)]

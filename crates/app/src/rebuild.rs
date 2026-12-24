@@ -9,6 +9,7 @@ use jiff::Timestamp;
 use serde_json::{Value, json};
 
 use crate::fail::AppError;
+use crate::library;
 
 /// At most this many are named in the result; the rest are counted.
 const NAMED: usize = 20;
@@ -22,7 +23,13 @@ pub(crate) fn rebuild(folder: &DataFolder, raw: &RawStore) -> Result<(Value, boo
     let fetches = fetches(raw)?;
     let records = fitcoach_core::clean(&read(raw)?);
     rebuild.finish(&records, Timestamp::now(), fetches, RULES)?;
-    Ok((told(&records), records.unreadable.is_empty()))
+    drop(store);
+    let mut value = told(&records);
+    let read = library::refresh(folder, raw)?;
+    value["documents"] = read.documents.into();
+    value["documents_without_text"] = read.without_text.into();
+    let good = records.unreadable.is_empty() && read.complete;
+    Ok((value, good))
 }
 
 /// The last rebuild, and whether it still matches the original data.

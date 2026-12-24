@@ -6,12 +6,15 @@
 //! [`check`] decides whether entered data makes sense (ADR-0004). [`weeks`]
 //! adds up the training and [`gaps`] finds where it stopped, and
 //! [`recovery`] compares the last nights with the usual ones (ADR-0009).
+//! [`library`] cuts documents into passages and asks for them by their words
+//! (ADR-0010).
 
 pub mod check;
 mod days;
 pub mod gaps;
 mod garmin;
 mod json;
+pub mod library;
 mod merge;
 pub mod next;
 mod peloton;

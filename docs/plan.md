@@ -137,7 +137,7 @@ The test: **would we need this whatever the loop looks like?** Everything on the
 | The server and the phone app around logging | The phone app's daily screens and messages |
 
 ### Where it stands
-As of 2026-12-23. Update this with every step.
+As of 2026-12-24. Update this with every step.
 
 | Step | State |
 |---|---|
@@ -147,7 +147,7 @@ As of 2026-12-23. Update this with every step.
 | Late watch uploads | Built, outside the steps: a gap of any length fills in ([ADR-0008](adr/0008-late-watch-uploads.md)), and the pages and `status` say when watch data has stopped |
 | Hourly sync | Not set up. `fitcoach sync` is run by hand |
 | B3b · Training facts | Done: weeks, gaps and recovery ([ADR-0009](adr/0009-training-facts.md)) |
-| B4 · Documents and knowledge base | In progress ([ADR-0010](adr/0010-documents-and-search.md)) |
+| B4 · Documents and knowledge base | Pieces 1 to 3 are done ([documents.md](documents.md)). Piece 4 waits for the owner's questions. Piece 5 is next |
 | B5a, B3c, B5b, L1 to L3 | Not started. L1 can start |
 
 ### Build track

@@ -299,6 +299,20 @@ fn a_video_is_kept_only_when_its_checksum_matches() {
     });
 }
 
+#[test]
+fn a_document_is_not_given_out() {
+    let server = Server::new();
+    let folder = &server.shared.folder;
+    let file = folder.path().join("report.pdf");
+    std::fs::write(&file, b"a report").unwrap();
+    let stored = MediaStore::of(folder).put(&file, "pdf").unwrap();
+    run(async {
+        let name = format!("/api/media/{}.pdf", stored.hash);
+        let (status, _) = server.json(get(&name)).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    });
+}
+
 fn page_text(bytes: &[u8]) -> String {
     String::from_utf8(bytes.to_vec()).unwrap()
 }

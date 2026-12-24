@@ -1,0 +1,106 @@
+{
+ "documents": {
+  "tendon-loading.md": "Slow loading for sore tendons",
+  "sleep-and-injury.md": "Short nights and injuries in runners",
+  "heat.md": "Getting used to the heat",
+  "carbohydrate.md": "Eating during long races",
+  "cadence.md": "Step rate and knee load",
+  "strength-economy.md": "Heavy lifting and running economy",
+  "iron.md": "Low iron in endurance athletes",
+  "taper.md": "Cutting back before a race",
+  "downhill.md": "Downhill running and sore muscles",
+  "older.md": "Strength training after seventy",
+  "hrv.md": "Heart rate variability and planning",
+  "hydration.md": "Drinking to thirst"
+ },
+ "questions": [
+  {
+   "question": "how many reps for a painful patellar tendon",
+   "answer": "tendon-loading.md"
+  },
+  {
+   "question": "how many days between heavy tendon sessions",
+   "answer": "tendon-loading.md"
+  },
+  {
+   "question": "does too little sleep cause overuse injuries",
+   "answer": "sleep-and-injury.md"
+  },
+  {
+   "question": "when to do a hard session after a bad night",
+   "answer": "sleep-and-injury.md"
+  },
+  {
+   "question": "how long does heat adaptation last",
+   "answer": "heat.md"
+  },
+  {
+   "question": "training in a hot room",
+   "answer": "heat.md"
+  },
+  {
+   "question": "how many grams of carbs per hour in a long race",
+   "answer": "carbohydrate.md"
+  },
+  {
+   "question": "nausea from race drink",
+   "answer": "carbohydrate.md"
+  },
+  {
+   "question": "what is the best cadence",
+   "answer": "cadence.md"
+  },
+  {
+   "question": "knee pain step rate",
+   "answer": "cadence.md"
+  },
+  {
+   "question": "does lifting make running more economical",
+   "answer": "strength-economy.md"
+  },
+  {
+   "question": "should I lift before or after my run",
+   "answer": "strength-economy.md"
+  },
+  {
+   "question": "when should blood be drawn for ferritin",
+   "answer": "iron.md"
+  },
+  {
+   "question": "iron deficiency in women who train",
+   "answer": "iron.md"
+  },
+  {
+   "question": "how much to cut volume in a taper",
+   "answer": "taper.md"
+  },
+  {
+   "question": "keep intensity before a race",
+   "answer": "taper.md"
+  },
+  {
+   "question": "soreness after running downhill",
+   "answer": "downhill.md"
+  },
+  {
+   "question": "can people over 70 still build strength",
+   "answer": "older.md"
+  },
+  {
+   "question": "protein at breakfast",
+   "answer": "older.md"
+  },
+  {
+   "question": "is one HRV reading enough or a weekly average",
+   "answer": "hrv.md"
+  },
+  {
+   "question": "drinking too much water and low sodium",
+   "answer": "hydration.md"
+  },
+  {
+   "question": "should I drink to a plan or when thirsty",
+   "answer": "hydration.md"
+  }
+ ]
+}

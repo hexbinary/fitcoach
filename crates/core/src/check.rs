@@ -6,8 +6,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use fitcoach_api::{
-    By, Exercise, FORMAT, Load, LoggedSet, Media, MediaRef, MediaType, Mode, Origin,
-    PlannedSession, Settings, StrengthLog, Unit,
+    By, Document, Exercise, FORMAT, Load, LoggedSet, Media, MediaRef, MediaType, Mode, Origin,
+    PlannedSession, Settings, Shelf, StrengthLog, TextIs, Unit,
 };
 use jiff::{SignedDuration, Timestamp};
 
@@ -25,6 +25,8 @@ const TEXT_CHARS: usize = 4_000;
 const ID_CHARS: usize = 64;
 /// Two gigabytes; ADR-0007 has videos converted well below this.
 const MOST_BYTES: u64 = 2 << 30;
+/// A book cut into one file per section stays well below this.
+const MOST_FILES: usize = 1_000;
 /// A device clock can be a little ahead of the computer's.
 const CLOCK_SLACK: SignedDuration = SignedDuration::from_mins(10);
 
@@ -305,6 +307,117 @@ pub fn media(media: &Media) -> Problems {
         }
     }
     p
+}
+
+/// Checks a document (ADR-0010 §2). `replaced` holds every document there
+/// is, and which ones it takes over from; `exts` the extensions that can be
+/// added.
+#[must_use]
+pub fn document(
+    document: &Document,
+    id: &str,
+    replaced: &BTreeMap<String, Vec<String>>,
+    exts: &[&str],
+) -> Problems {
+    let mut p = Vec::new();
+    format(document.format, &mut p);
+    name("title", &document.title, &mut p);
+    if !partial_date(&document.date) {
+        p.push("date: YYYY-MM-DD, YYYY-MM, YYYY or unknown".to_owned());
+    }
+    if !document.document_type.fits(document.shelf) {
+        p.push(format!(
+            "type: {} is not for the {} shelf",
+            document.document_type.name(),
+            document.shelf.name()
+        ));
+    }
+    if document.files.is_empty() || document.files.len() > MOST_FILES {
+        p.push(format!("files: 1 to {MOST_FILES}"));
+    }
+    for (i, file) in document.files.iter().enumerate() {
+        if !checksum(&file.file) {
+            p.push(format!("files[{i}].file: a SHA-256 in lowercase hex"));
+        }
+        if !exts.contains(&file.ext.as_str()) {
+            p.push(format!("files[{i}].ext: one of {}", exts.join(", ")));
+        }
+        if file.size == 0 || file.size > MOST_BYTES {
+            p.push(format!("files[{i}].size: more than nothing, at most 2 GB"));
+        }
+        text(&format!("files[{i}].name"), &file.name, NAME_CHARS, &mut p);
+    }
+    published(document, &mut p);
+    for (i, earlier) in document.replaces.iter().enumerate() {
+        if !replaced.contains_key(earlier) && earlier != id {
+            p.push(format!("replaces[{i}]: there is no such document"));
+        }
+    }
+    // Followed back, so two documents can never hide each other.
+    let mut left: Vec<&String> = document.replaces.iter().collect();
+    let mut seen = BTreeSet::new();
+    while let Some(next) = left.pop() {
+        if next == id {
+            p.push("replaces: it would take over from itself".to_owned());
+            break;
+        }
+        if seen.insert(next) {
+            left.extend(replaced.get(next).into_iter().flatten());
+        }
+    }
+    p
+}
+
+/// What a published document needs, and a personal one cannot have.
+fn published(document: &Document, p: &mut Problems) {
+    let on_it = document.shelf == Shelf::Published;
+    for (field, value) in [
+        ("source", &document.source),
+        ("citation", &document.citation),
+        ("summary_by", &document.summary_by),
+    ] {
+        if let Some(value) = value {
+            name(field, value, p);
+            if !on_it {
+                p.push(format!("{field}: only for the published shelf"));
+            }
+        }
+    }
+    match (on_it, document.text_is) {
+        (true, None) => p.push("text_is: original or summary".to_owned()),
+        (false, Some(_)) => p.push("text_is: only for the published shelf".to_owned()),
+        _ => {}
+    }
+    if on_it && document.source.is_none() {
+        p.push("source: needed for the published shelf".to_owned());
+    }
+    let summary = document.text_is == Some(TextIs::Summary);
+    if summary && document.summary_by.is_none() {
+        p.push("summary_by: needed for a summary".to_owned());
+    }
+    if on_it && !summary && document.summary_by.is_some() {
+        p.push("summary_by: only for a summary".to_owned());
+    }
+}
+
+/// A day, a month, a year or `unknown`.
+fn partial_date(text: &str) -> bool {
+    if text == "unknown" {
+        return true;
+    }
+    let whole = match text.len() {
+        4 => format!("{text}-01-01"),
+        7 => format!("{text}-01"),
+        10 => text.to_owned(),
+        _ => return false,
+    };
+    whole.bytes().enumerate().all(|(i, b)| {
+        if i == 4 || i == 7 {
+            b == b'-'
+        } else {
+            b.is_ascii_digit()
+        }
+    }) && whole.parse::<jiff::civil::Date>().is_ok()
 }
 
 /// Checks settings.

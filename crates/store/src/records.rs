@@ -244,7 +244,7 @@ pub struct Built {
 /// The database of records in a data folder.
 #[derive(Debug)]
 pub struct RecordStore {
-    db: Connection,
+    pub(crate) db: Connection,
 }
 
 impl RecordStore {
@@ -265,7 +265,11 @@ impl RecordStore {
         // point to each other is refused otherwise.
         db.pragma_update(None, "foreign_keys", false)?;
         known(&db)?;
+        // What is deleted is overwritten, so a forgotten text is not left in
+        // the file's free space (ADR-0010 §8).
+        db.pragma_update(None, "secure_delete", true)?;
         db.execute_batch(AUDIT)?;
+        db.execute_batch(crate::library::KEPT)?;
         Ok(Self { db })
     }
 
@@ -289,6 +293,16 @@ impl RecordStore {
             ],
         )?;
         Ok(())
+    }
+
+    /// Empties the write-ahead file, where deleted text could still be.
+    /// Whether it worked: another program reading the records prevents it.
+    ///
+    /// # Errors
+    ///
+    /// If the database refuses.
+    pub fn scrub(&self) -> Result<bool, RecordError> {
+        Ok(crate::raw::scrub(&self.db)?)
     }
 
     /// Starts a rebuild. Another one has to wait until this one ends, so

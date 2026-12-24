@@ -1,0 +1,50 @@
+# Documents and search
+
+How to keep reports, papers and books, and find things in them. Why it works this way: [ADR-0010](adr/0010-documents-and-search.md).
+
+## Adding
+Every document goes on one of two shelves, and there is no default:
+
+```sh
+# Your own records
+fitcoach document add visit.pdf --shelf personal --type visit_report \
+  --title "Knee visit" --date 2030-02-03 --written-by clinician
+
+# Something published: also where, and whether it is the work itself
+fitcoach document add paper.md --shelf published --type paper \
+  --title "Slow loading for sore tendons" --date 2029 --written-by publisher \
+  --source https://example.org/paper --text-is summary --summary-by "a model"
+```
+
+| Shelf | Types |
+|---|---|
+| `personal` | `lab_results`, `body_scan`, `imaging`, `visit_report`, `handout`, `medication`, `fitness_test`, `notes`, `other` |
+| `published` | `paper`, `article`, `video`, `book`, `method`, `other` |
+
+- **`--written-by`** keeps a theory apart from a diagnosis: `clinician`, `athlete`, `coach`, `publisher` or `other`.
+- **A mistake** is corrected by adding the same file again with the right details.
+- **A newer version** names the old one with `--replaces <id>`. The old one is kept, but no longer searched.
+- **A book in several files**, or photos of several pages, are one document: name a folder, or the files in order.
+
+Files can be PDF, JPEG, PNG, HEIC, Word, EPUB, Markdown or plain text. Without a Mac, only the last three are read; the rest are kept and listed as having no text.
+
+## Finding
+```sh
+fitcoach search tendon loading                   # published knowledge
+fitcoach search knee pain --shelf personal       # your own records
+fitcoach document show 3f9a21c07b4e --page 2     # the whole page, chapter or section
+fitcoach document page 3f9a21c07b4e --page 2 --to page.png
+fitcoach document open 3f9a21c07b4e              # the original
+```
+
+- Search goes by words. Their endings don't matter, but another word for the same thing is not found.
+- Each result says its shelf, who wrote it, and the page, chapter or section to open.
+- `"read": "recognised"` means the text came from a scan, so letters can be wrong.
+- **The text is for finding a page, not for reading a number.** Extraction mixes up the rows of a table. Look at the page itself with `page` or `open`.
+
+## Privacy
+- Text is taken on your computer. Nothing is sent anywhere.
+- `search` leaves your own records out unless you ask for them. That is a habit, not a lock: a Claude session that can run commands here can ask too.
+- `fitcoach serve` does not show documents.
+- `document page` refuses to write into a git repository.
+- `fitcoach forget entered --kind document --item <id> --reason …` deletes a document for good: file, text and index. Backups made earlier still hold it.

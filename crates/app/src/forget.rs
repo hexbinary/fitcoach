@@ -1,13 +1,15 @@
 //! Deleting on purpose (ADR-0007 §5): shown first, done only when asked
 //! again with `--yes`.
 
+use std::collections::BTreeSet;
+
 use fitcoach_api::kind;
-use fitcoach_store::{DataFolder, Forget, Forgot, MediaStore, RawStore, Source};
+use fitcoach_store::{DataFolder, Forget, Forgot, MediaStore, RawStore, RecordStore, Source};
 use jiff::Timestamp;
 use serde_json::{Value, json};
 
 use crate::fail::AppError;
-use crate::rebuild;
+use crate::{library, rebuild};
 
 /// At most this many items are named; the rest are counted.
 const NAMED: usize = 20;
@@ -33,10 +35,13 @@ pub(crate) fn forget(folder: &DataFolder, asked: &Asked<'_>) -> Result<Value, Ap
         return Err(AppError::invalid("there is no original data yet"));
     }
     let mut raw = RawStore::open(folder)?;
+    // A document can be named by the start of its id, as it is listed.
+    let document = asked.item.filter(|_| asked.kind == Some(kind::DOCUMENT));
+    let whole = document.map(|id| document_id(&raw, id)).transpose()?;
     let what = Forget {
         source: asked.source,
         kind: asked.kind,
-        item: asked.item,
+        item: whole.as_deref().or(asked.item),
     };
     if !asked.yes {
         let preview = raw.to_forget(what)?;
@@ -46,27 +51,61 @@ pub(crate) fn forget(folder: &DataFolder, asked: &Asked<'_>) -> Result<Value, Ap
             "nothing was deleted: run again with --yes to delete this for good".into();
         return Ok(value);
     }
+    // Which files a document has is part of what is deleted.
+    let before = library::documents(&raw)?;
     let forgot = raw.forget(what, Timestamp::now(), asked.reason)?;
     let media = MediaStore::of(folder);
     let mut removed = 0_u64;
+    let mut files = BTreeSet::new();
     for (item_kind, item) in &forgot.items {
-        if asked.source == Source::Entered
-            && item_kind == kind::MEDIA
-            && media
-                .remove(item)
-                .map_err(|err| AppError::internal(err.to_string()))?
+        if asked.source != Source::Entered {
+            break;
+        }
+        if item_kind == kind::MEDIA {
+            files.insert(item.as_str());
+        } else if item_kind == kind::DOCUMENT
+            && let Some(document) = before.get(item)
+        {
+            files.extend(document.files.iter().map(|f| f.file.as_str()));
+        }
+    }
+    // The same file can still be in another document, or be a picture.
+    let after = library::documents(&raw)?;
+    let kept = raw.items(Source::Entered, kind::MEDIA)?;
+    files.retain(|file| {
+        !kept.iter().any(|item| item == file)
+            && !after
+                .values()
+                .any(|d| d.files.iter().any(|f| f.file == **file))
+    });
+    for file in files {
+        if media
+            .remove(file)
+            .map_err(|err| AppError::internal(err.to_string()))?
         {
             removed += 1;
         }
     }
     let (rebuilt, _) = rebuild::rebuild(folder, &raw)?;
+    let scrubbed = raw.scrub()? & RecordStore::open(folder)?.scrub()?;
     let mut value = told(&forgot);
     value["done"] = true.into();
     value["media_files_removed"] = removed.into();
     value["activities_now"] = rebuilt["activities"].clone();
     value["earlier_backups"] = json!(backups(folder));
     value["message"] = "deleted for good here; backups made before now still hold it".into();
+    if !scrubbed {
+        value["warning"] = "another program has the data open, so traces can stay in the data \
+            folder until it is closed: stop `fitcoach serve`, then run `fitcoach rebuild`"
+            .into();
+    }
     Ok(value)
+}
+
+/// The document whose id starts like this.
+fn document_id(raw: &RawStore, start: &str) -> Result<String, AppError> {
+    let ids = raw.items(Source::Entered, kind::DOCUMENT)?;
+    library::one(ids.iter().map(String::as_str), start).map(str::to_owned)
 }
 
 fn told(forgot: &Forgot) -> Value {

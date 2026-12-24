@@ -7,16 +7,17 @@ use std::io::Read as _;
 use std::path::Path;
 
 use fitcoach_api::{
-    By, Exercise, Media, PlannedSession, Settings, StrengthLog, Unit, kept, kind, read,
+    By, Document, Exercise, Media, PlannedSession, Settings, StrengthLog, Unit, kept, kind, read,
 };
 use fitcoach_core::check::{self, Known};
 use fitcoach_store::{Audit, Content, DataFolder, Fetch, RawStore, RecordStore, Recorded, Source};
+use fitcoach_text::Format;
 use jiff::Timestamp;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 
 use crate::fail::AppError;
-use crate::rebuild;
+use crate::{library, rebuild};
 
 /// Whether the item may already exist.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -94,7 +95,7 @@ pub(crate) fn enter(folder: &DataFolder, entry: Entry<'_>) -> Result<Value, AppE
     }
     if entry.check {
         let mut problems = check::who(entry.kind, by);
-        problems.extend(state.check(entry.kind, &entry.value, entry.saved_at)?);
+        problems.extend(state.check(entry.kind, &id, &entry.value, entry.saved_at)?);
         if !problems.is_empty() {
             return Err(AppError::refused(
                 format!("the {} was not kept", entry.kind.replace('_', " ")),
@@ -236,6 +237,7 @@ fn parse(item_kind: &str, value: &Value) -> Result<(Value, By), AppError> {
         kind::PLANNED_SESSION => as_kept::<PlannedSession>(value, |v| v.by),
         kind::STRENGTH_LOG => as_kept::<StrengthLog>(value, |v| v.by),
         kind::MEDIA => as_kept::<Media>(value, |v| v.by),
+        kind::DOCUMENT => as_kept::<Document>(value, |v| v.by),
         kind::SETTINGS => as_kept::<Settings>(value, |v| v.by),
         other => Err(AppError::internal(format!("unknown kind {other}"))),
     }
@@ -287,6 +289,8 @@ struct State {
     exercises: BTreeMap<String, Exercise>,
     planned: BTreeSet<String>,
     media: BTreeSet<String>,
+    /// Every document, and which ones it takes over from.
+    documents: BTreeMap<String, Vec<String>>,
 }
 
 impl State {
@@ -307,16 +311,22 @@ impl State {
             .items(Source::Entered, kind::MEDIA)?
             .into_iter()
             .collect();
+        let documents = library::documents(raw)?
+            .into_iter()
+            .map(|(id, document)| (id, document.replaces))
+            .collect();
         Ok(Self {
             exercises,
             planned,
             media,
+            documents,
         })
     }
 
     fn check(
         &self,
         item_kind: &str,
+        id: &str,
         value: &Value,
         saved_at: Timestamp,
     ) -> Result<Vec<String>, AppError> {
@@ -332,6 +342,12 @@ impl State {
             kind::PLANNED_SESSION => check::planned(&read(value).map_err(unreadable)?, &known),
             kind::STRENGTH_LOG => check::log(&read(value).map_err(unreadable)?, &known),
             kind::MEDIA => check::media(&read(value).map_err(unreadable)?),
+            kind::DOCUMENT => check::document(
+                &read(value).map_err(unreadable)?,
+                id,
+                &self.documents,
+                &Format::EXTENSIONS,
+            ),
             kind::SETTINGS => check::settings(&read(value).map_err(unreadable)?),
             _ => Vec::new(),
         })

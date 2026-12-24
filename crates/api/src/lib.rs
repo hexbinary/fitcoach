@@ -29,6 +29,8 @@ pub mod kind {
     pub const STRENGTH_LOG: &str = "strength_log";
     /// [`super::Media`], by the file's checksum.
     pub const MEDIA: &str = "media";
+    /// [`super::Document`], by the checksum of its files.
+    pub const DOCUMENT: &str = "document";
     /// [`super::Settings`], always the item [`super::SETTINGS_ITEM`].
     pub const SETTINGS: &str = "settings";
 }
@@ -430,6 +432,240 @@ pub struct Media {
     /// Where it came from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
+}
+
+/// Which kind of text a document is. They are searched apart, so a study's
+/// finding never reads like a fact about the athlete (ADR-0010).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Shelf {
+    /// The athlete's own records.
+    Personal,
+    /// What was published for anyone.
+    Published,
+}
+
+impl Shelf {
+    /// Both shelves.
+    pub const ALL: [Self; 2] = [Self::Personal, Self::Published];
+
+    /// The name used in the formats.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Personal => "personal",
+            Self::Published => "published",
+        }
+    }
+}
+
+/// What a document is. The first eight are for the personal shelf, the rest
+/// for the published one; `other` is for both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DocumentType {
+    /// Results from a laboratory.
+    LabResults,
+    /// A body composition scan.
+    BodyScan,
+    /// A report on an X-ray, MRI, CT or ultrasound.
+    Imaging,
+    /// A clinician's report on a visit.
+    VisitReport,
+    /// Exercises or advice a clinician gave.
+    Handout,
+    /// A prescription, or a list of medication.
+    Medication,
+    /// Fitness or performance tested by someone, such as a treadmill test.
+    FitnessTest,
+    /// Notes and thoughts, such as questions for a visit.
+    Notes,
+    /// A scientific paper.
+    Paper,
+    /// An article.
+    Article,
+    /// A video or podcast.
+    Video,
+    /// A book.
+    Book,
+    /// The coaching method.
+    Method,
+    /// Anything else.
+    Other,
+}
+
+impl DocumentType {
+    /// Every type.
+    pub const ALL: [Self; 14] = [
+        Self::LabResults,
+        Self::BodyScan,
+        Self::Imaging,
+        Self::VisitReport,
+        Self::Handout,
+        Self::Medication,
+        Self::FitnessTest,
+        Self::Notes,
+        Self::Paper,
+        Self::Article,
+        Self::Video,
+        Self::Book,
+        Self::Method,
+        Self::Other,
+    ];
+
+    /// The name used in the formats.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::LabResults => "lab_results",
+            Self::BodyScan => "body_scan",
+            Self::Imaging => "imaging",
+            Self::VisitReport => "visit_report",
+            Self::Handout => "handout",
+            Self::Medication => "medication",
+            Self::FitnessTest => "fitness_test",
+            Self::Notes => "notes",
+            Self::Paper => "paper",
+            Self::Article => "article",
+            Self::Video => "video",
+            Self::Book => "book",
+            Self::Method => "method",
+            Self::Other => "other",
+        }
+    }
+
+    /// Whether a document of this type can stand on a shelf.
+    #[must_use]
+    pub const fn fits(self, on: Shelf) -> bool {
+        match self {
+            Self::LabResults
+            | Self::BodyScan
+            | Self::Imaging
+            | Self::VisitReport
+            | Self::Handout
+            | Self::Medication
+            | Self::FitnessTest
+            | Self::Notes => matches!(on, Shelf::Personal),
+            Self::Paper | Self::Article | Self::Video | Self::Book | Self::Method => {
+                matches!(on, Shelf::Published)
+            }
+            Self::Other => true,
+        }
+    }
+}
+
+/// Who wrote a document, so a theory never reads like a diagnosis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WrittenBy {
+    /// A clinician, a laboratory or a clinic.
+    Clinician,
+    /// The athlete.
+    Athlete,
+    /// A coach, a person or a program.
+    Coach,
+    /// Whoever published it.
+    Publisher,
+    /// Someone else.
+    Other,
+}
+
+impl WrittenBy {
+    /// Everyone.
+    pub const ALL: [Self; 5] = [
+        Self::Clinician,
+        Self::Athlete,
+        Self::Coach,
+        Self::Publisher,
+        Self::Other,
+    ];
+
+    /// The name used in the formats.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Clinician => "clinician",
+            Self::Athlete => "athlete",
+            Self::Coach => "coach",
+            Self::Publisher => "publisher",
+            Self::Other => "other",
+        }
+    }
+}
+
+/// Whether a published document is the work itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TextIs {
+    /// The work itself.
+    Original,
+    /// Someone's summary of it.
+    Summary,
+}
+
+impl TextIs {
+    /// The name used in the formats.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Original => "original",
+            Self::Summary => "summary",
+        }
+    }
+}
+
+/// One file of a document.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DocumentFile {
+    /// Its SHA-256, in lowercase hex.
+    pub file: String,
+    /// Its extension, lowercase.
+    pub ext: String,
+    /// Bytes.
+    pub size: u64,
+    /// What it was called when it was added.
+    pub name: String,
+}
+
+/// A document (ADR-0010 §2). Its item is the checksum of its file, or of the
+/// list of its files' checksums when there are several.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Document {
+    /// [`FORMAT`].
+    pub format: u32,
+    /// Who added it.
+    pub by: By,
+    /// Which shelf it stands on.
+    pub shelf: Shelf,
+    /// Its title.
+    pub title: String,
+    /// Its own date, as exactly as it is known: `YYYY-MM-DD`, `YYYY-MM`,
+    /// `YYYY` or `unknown`.
+    pub date: String,
+    /// What it is.
+    #[serde(rename = "type")]
+    pub document_type: DocumentType,
+    /// Who wrote it.
+    pub written_by: WrittenBy,
+    /// Its files, in reading order. Nearly always one.
+    pub files: Vec<DocumentFile>,
+    /// Where it was published: an address, or a book's publisher.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    /// How to cite it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub citation: Option<String>,
+    /// The published work itself, or a summary of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_is: Option<TextIs>,
+    /// Who summarised it, such as the name of a model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary_by: Option<String>,
+    /// The documents this one takes over from.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub replaces: Vec<String>,
 }
 
 /// The athlete's settings.

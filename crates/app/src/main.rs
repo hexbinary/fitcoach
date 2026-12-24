@@ -3,11 +3,13 @@
 //! Results go to stdout as JSON. Every failure is one JSON object on stderr
 //! with a fixed exit code, and nothing ever prompts.
 
+mod document;
 mod enter;
 mod facts;
 mod fail;
 mod forget;
 mod import;
+mod library;
 mod list;
 mod media;
 mod pages;
@@ -188,6 +190,22 @@ enum Command {
     Media {
         #[command(subcommand)]
         action: MediaAction,
+    },
+    /// Reports, results, papers and books. Each original is kept unchanged,
+    /// and its text is taken on this computer, to be searched.
+    Document {
+        #[command(subcommand)]
+        action: document::Action,
+    },
+    /// Find passages in documents by their words. Published knowledge only,
+    /// unless another shelf is asked for. The text is for finding a place:
+    /// check a number on the original page.
+    Search {
+        /// The words. Their endings do not matter.
+        #[arg(required = true)]
+        words: Vec<String>,
+        #[command(flatten)]
+        asked: library::Asked,
     },
     /// Change the athlete's settings.
     Settings {
@@ -435,12 +453,14 @@ fn run(command: Command) -> Result<Outcome, AppError> {
             Ok((value, exit(good)))
         }
         Command::Verify => {
-            let mut verified = existing(&folder)?.verify()?;
+            let raw = existing(&folder)?;
+            let mut verified = raw.verify()?;
             let files = MediaStore::of(&folder)
                 .verify()
                 .map_err(|err| AppError::internal(err.to_string()))?;
             verified.contents += files.contents;
             verified.problems.extend(files.problems);
+            verified.problems.extend(library::missing(&folder, &raw)?);
             Ok(checked(&verified, None))
         }
         Command::Backup { to } => backup(&folder, to),
@@ -449,6 +469,10 @@ fn run(command: Command) -> Result<Outcome, AppError> {
             Ok((json!({ "stopped": true }), 0))
         }
         Command::Upgrade { backup_to } => upgrade(&folder, backup_to),
+        Command::Document { action } => document::run(&folder, action),
+        Command::Search { words, asked } => {
+            Ok((library::search(&folder, &words.join(" "), &asked)?, 0))
+        }
         other => entry(&folder, other),
     }
 }
