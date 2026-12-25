@@ -102,5 +102,65 @@
    "question": "should I drink to a plan or when thirsty",
    "answer": "hydration.md"
   }
+ ],
+ "everyday": [
+  {
+   "question": "it hurts just below my kneecap, what exercise fixes it",
+   "answer": "tendon-loading.md"
+  },
+  {
+   "question": "I keep getting hurt when I stay up late",
+   "answer": "sleep-and-injury.md"
+  },
+  {
+   "question": "I'm going somewhere tropical to race, how do I get ready",
+   "answer": "heat.md"
+  },
+  {
+   "question": "what should I snack on during an ultra",
+   "answer": "carbohydrate.md"
+  },
+  {
+   "question": "my stomach turns on long runs",
+   "answer": "carbohydrate.md"
+  },
+  {
+   "question": "should I take smaller, quicker steps",
+   "answer": "cadence.md"
+  },
+  {
+   "question": "will weights slow me down as a runner",
+   "answer": "strength-economy.md"
+  },
+  {
+   "question": "I'm always tired, could my blood be the reason",
+   "answer": "iron.md"
+  },
+  {
+   "question": "how much should I ease off before the big day",
+   "answer": "taper.md"
+  },
+  {
+   "question": "my thighs ache for days after coming down a mountain",
+   "answer": "downhill.md"
+  },
+  {
+   "question": "is my grandfather too old for the gym",
+   "answer": "older.md"
+  },
+  {
+   "question": "can my watch tell me when to take it easy",
+   "answer": "hrv.md"
+  },
+  {
+   "question": "can you have too much water in a marathon",
+   "answer": "hydration.md"
+  }
+ ],
+ "far_off": [
+  "what is the capital of Australia",
+  "how do I file my taxes",
+  "how do I cook rice",
+  "how do I fix a leaking tap"
  ]
 }

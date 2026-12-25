@@ -23,6 +23,15 @@ doc:
 deny:
 	cargo deny check
 
+# The public search eval with the real models (ADR-0012). Not part of
+# `check`: the first run fetches 230 MB, and keeps it outside the repository.
+.PHONY: search-eval
+EVAL_HOME ?= $(HOME)/.cache/fitcoach-search-eval
+search-eval:
+	mkdir -p $(EVAL_HOME)
+	FITCOACH_HOME=$(EVAL_HOME) cargo run --release -q -p fitcoach -- models get
+	FITCOACH_EVAL_MODELS=$(EVAL_HOME)/models cargo test --release -p fitcoach --test search_eval -- --include-ignored --nocapture
+
 # One-time install of the cargo subcommands `check` uses.
 tools:
 	cargo install --locked cargo-nextest cargo-deny

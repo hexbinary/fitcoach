@@ -261,7 +261,10 @@ fn a_replaced_document_is_no_longer_found() {
     about.extend(["--replaces", &old[..12]]);
     reader.add("b.md", "Take five grams.", "New advice", &about);
     assert_eq!(reader.titles(&["grams"]), ["New advice"]);
-    assert_eq!(reader.search(&["three"])["shelves"][0]["found_passages"], 0);
+    assert_eq!(
+        reader.search(&["three"])["shelves"][0]["passages_with_words"],
+        0
+    );
     let list = out(&reader.run(&["document", "list"]));
     let replaced = list["documents"].as_array().unwrap().iter();
     assert_eq!(replaced.filter(|d| d["replaced_by"].is_string()).count(), 1);
@@ -421,7 +424,10 @@ fn nothing_there_and_nothing_found_are_said_plainly() {
     let reader = Reader::new();
     err(&reader.run(&["search", "knee"]));
     reader.add("a.md", "Something else.", "A", &PAPER);
-    assert_eq!(reader.search(&["knee"])["shelves"][0]["found_passages"], 0);
+    assert_eq!(
+        reader.search(&["knee"])["shelves"][0]["passages_with_words"],
+        0
+    );
     err(&reader.run(&["search", "?!"]));
     err(&reader.run(&["document", "show", "abc"]));
     err(&reader.run(&["document", "show", "abcdef0123"]));

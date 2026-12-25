@@ -14,11 +14,13 @@ axum.workspace = true
 clap.workspace = true
 fitcoach-api.workspace = true
 fitcoach-core.workspace = true
+fitcoach-meaning.workspace = true
 fitcoach-sources.workspace = true
 fitcoach-store.workspace = true
 fitcoach-text.workspace = true
 # The system's time zone, to know which day it is here.
 jiff = { workspace = true, features = ["tz-system", "tzdb-zoneinfo"] }
+reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -26,6 +28,7 @@ tokio = { workspace = true, features = ["net"] }
 zstd.workspace = true
 
 [dev-dependencies]
+fitcoach-meaning = { workspace = true, features = ["tiny"] }
 tempfile.workspace = true
 tower.workspace = true
 

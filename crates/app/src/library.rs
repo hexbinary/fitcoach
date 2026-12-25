@@ -1,26 +1,34 @@
 //! Keeps the documents' text and index in step with what was added, and
-//! searches them (ADR-0010).
+//! searches them, by words (ADR-0010) and by meaning (ADR-0012).
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use clap::Args;
 use fitcoach_api::{Document, Media, Shelf, kind, read};
-use fitcoach_core::library::{PASSAGES, passages, query, shares};
+use fitcoach_core::library::{
+    Match, PASSAGES, Query, merge, nearest, passages, pick, query, shares,
+};
+use fitcoach_meaning::{Order, Vectors};
 use fitcoach_store::{
-    Content, DataFolder, DocumentRow, FoundPassage, MediaStore, PartRow, PassageRow, Problem,
-    RawStore, RecordReader, RecordStore, Shown, Source,
+    Content, DataFolder, DocumentRow, FoundPassage, LAYOUT, MediaStore, PartRow, PassageRow,
+    Problem, RawStore, RecordReader, RecordStore, Shown, Source,
 };
 use fitcoach_text::Format;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 
 use crate::fail::AppError;
+use crate::models;
 
 /// Passages in an answer, unless the person says how many.
 const PASSAGES_SHOWN: u32 = 5;
 /// At most this many from one document, so one book is not the whole answer.
 const FROM_ONE: u32 = 2;
+/// Passages the second model reads next to the question, at least.
+const READ_CLOSELY: usize = 20;
+/// Vectors are kept after this many, so stopping halfway loses little.
+const AT_ONCE: usize = 60;
 /// This many characters of an id name a document in answers.
 const SHORT_ID: usize = 12;
 /// The fewest that are accepted.
@@ -81,7 +89,7 @@ pub(crate) fn documents(raw: &RawStore) -> Result<BTreeMap<String, Document>, Ap
 /// What the library has to be made from. Changes with a document, with the
 /// reader, and with how text is cut.
 fn signature(documents: &BTreeMap<String, Document>) -> Result<String, AppError> {
-    let whole = json!([PASSAGES, fitcoach_text::reader(), documents]);
+    let whole = json!([LAYOUT, PASSAGES, fitcoach_text::reader(), documents]);
     let bytes = serde_json::to_vec(&whole).map_err(|err| AppError::internal(err.to_string()))?;
     Ok(hex(&Sha256::digest(bytes)))
 }
@@ -137,6 +145,42 @@ pub(crate) fn refresh(folder: &DataFolder, raw: &RawStore) -> Result<Refreshed, 
         without_text,
         complete,
     })
+}
+
+/// Makes the vectors that are missing. How many, or `None` without the model.
+///
+/// Not part of [`refresh`]: a book takes minutes, and a workout logged on the
+/// phone must not wait for one.
+pub(crate) fn make_vectors(folder: &DataFolder) -> Result<Option<usize>, AppError> {
+    let mut store = RecordStore::open(folder)?;
+    if store.library_signature()?.is_none() {
+        return Ok(Some(0));
+    }
+    let missing: Vec<(String, String)> = store
+        .without_vector(models::VECTORS_BY)?
+        .into_iter()
+        .collect();
+    if missing.is_empty() {
+        return Ok(Some(0));
+    }
+    let Some(model) = models::open_vectors(folder)? else {
+        return Ok(None);
+    };
+    for some in missing.chunks(AT_ONCE) {
+        let texts: Vec<String> = some.iter().map(|(_, text)| text.clone()).collect();
+        let vectors = model.of(&texts).map_err(|err| failed_model(&err))?;
+        let named: Vec<(String, Vec<f32>)> = some
+            .iter()
+            .map(|(passage, _)| passage.clone())
+            .zip(vectors)
+            .collect();
+        store.keep_vectors(models::VECTORS_BY, &named)?;
+    }
+    Ok(Some(missing.len()))
+}
+
+fn failed_model(err: &fitcoach_meaning::MeaningError) -> AppError {
+    AppError::internal(err.to_string())
 }
 
 /// A document's text, and whether its files are all there and undamaged.
@@ -262,17 +306,44 @@ pub(crate) fn search(folder: &DataFolder, words: &str, asked: &Asked) -> Result<
     };
     let counts = reader.read_counts()?;
     let documents = reader.documents()?;
+    let (models, why_not) = if up_to_date {
+        match models::open(folder) {
+            Ok(Some(models)) => (Some(models), None),
+            Ok(None) => (
+                None,
+                Some("to search by meaning, run `fitcoach models get`".into()),
+            ),
+            Err(err) => (None, Some(err.message().to_owned())),
+        }
+    } else {
+        (
+            None,
+            Some("the library is behind: run `fitcoach rebuild`".into()),
+        )
+    };
     let mut results = Vec::new();
+    let mut unread = Vec::new();
+    let mut found = Vec::new();
     for shelf in &wanted {
-        results.push(reader.search(shelf.name(), &query, most, FROM_ONE)?);
+        let on = shelf.name();
+        let result = reader.search(on, &query, most, FROM_ONE)?;
+        if let Some((vectors, order)) = &models {
+            found.push(by_meaning(
+                &reader, on, words, &query, most, vectors, order,
+            )?);
+            unread.push(reader.count_without_vector(on, models::VECTORS_BY)?);
+        } else {
+            found.push(result.found.iter().map(|p| (p.clone(), None)).collect());
+        }
+        results.push(result);
     }
-    let found: Vec<usize> = results.iter().map(|r| r.found.len()).collect();
-    let shares = shares(&found, most as usize);
-    let shelves: Vec<Value> = wanted
+    let lengths: Vec<usize> = found.iter().map(Vec::len).collect();
+    let shares = shares(&lengths, most as usize);
+    let mut shelves: Vec<Value> = wanted
         .iter()
         .zip(&results)
-        .zip(shares)
-        .map(|((shelf, result), share)| {
+        .zip(found.iter().zip(shares))
+        .map(|((shelf, result), (found, share))| {
             let current = documents
                 .iter()
                 .filter(|d| d.shelf == shelf.name() && d.replaced_by.is_none());
@@ -288,9 +359,9 @@ pub(crate) fn search(folder: &DataFolder, words: &str, asked: &Asked) -> Result<
                 "shelf": shelf.name(),
                 "documents": current.count(),
                 "documents_without_text": without,
-                "found_passages": result.passages,
-                "found_in_documents": result.documents,
-                "passages": result.found.iter().take(share).map(passage).collect::<Vec<_>>(),
+                "passages_with_words": result.passages,
+                "documents_with_words": result.documents,
+                "passages": found.iter().take(share).map(passage).collect::<Vec<_>>(),
             })
         })
         .collect();
@@ -299,14 +370,74 @@ pub(crate) fn search(folder: &DataFolder, words: &str, asked: &Asked) -> Result<
         .filter(|s| !wanted.contains(s))
         .map(|s| s.name())
         .collect();
-    let mut value = json!({ "up_to_date": up_to_date, "shelves": shelves });
+    for (shelf, unread) in shelves.iter_mut().zip(unread) {
+        if unread > 0 {
+            shelf["passages_searched_by_words_only"] = unread.into();
+        }
+    }
+    let how = if models.is_some() {
+        "words_and_meaning"
+    } else {
+        "words"
+    };
+    let mut value = json!({ "up_to_date": up_to_date, "searched_by": how, "shelves": shelves });
+    if let Some(why) = why_not {
+        value["why_words_only"] = why.into();
+    }
     if !left_out.is_empty() {
         value["not_searched"] = json!(left_out);
     }
     Ok(value)
 }
 
-fn passage(found: &FoundPassage) -> Value {
+/// The closest passages on one shelf: found by words and by meaning, then put
+/// in order by a model that reads each next to the question (ADR-0012 §1).
+fn by_meaning(
+    reader: &RecordReader,
+    on: &str,
+    question: &str,
+    query: &Query,
+    most: u32,
+    vectors: &Vectors,
+    order: &Order,
+) -> Result<Vec<(FoundPassage, Option<Match>)>, AppError> {
+    let asked = vectors
+        .of(&[question.to_owned()])
+        .map_err(|err| failed_model(&err))?;
+    let near = nearest(
+        asked.first().map_or(&[], Vec::as_slice),
+        &reader.vectors(on, models::VECTORS_BY)?,
+    );
+    let mut close = merge(&[reader.by_words(on, query)?, near]);
+    let most = most as usize;
+    close.truncate(READ_CLOSELY.max(most * 2));
+    let read = reader.to_read(on, &close)?;
+    let texts: Vec<String> = read.iter().map(|p| p.text.clone()).collect();
+    let scores = order
+        .of(question, &texts)
+        .map_err(|err| failed_model(&err))?;
+    let mut ranked: Vec<_> = read
+        .into_iter()
+        .zip(scores)
+        .filter(|(_, score)| Match::of(*score).is_some())
+        .collect();
+    ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let best = pick(
+        ranked,
+        |(passage, _)| passage.document.clone(),
+        most,
+        FROM_ONE as usize,
+    );
+    let rows: Vec<i64> = best.iter().map(|(passage, _)| passage.passage).collect();
+    let matches = best.iter().map(|(_, score)| Match::of(*score));
+    Ok(reader
+        .found(on, query, &rows)?
+        .into_iter()
+        .zip(matches)
+        .collect())
+}
+
+fn passage((found, close): &(FoundPassage, Option<Match>)) -> Value {
     let mut value = about(&found.document);
     value[found.document.part.as_str()] = found.part.into();
     if let Some(heading) = &found.heading {
@@ -321,6 +452,9 @@ fn passage(found: &FoundPassage) -> Value {
         value["read"] = "recognised".into();
     }
     value["has_all_words"] = found.all.into();
+    if let Some(close) = close {
+        value["match"] = close.name().into();
+    }
     value["text"] = found.text.as_str().into();
     value
 }

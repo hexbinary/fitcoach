@@ -297,6 +297,8 @@ fn add_document(folder: &DataFolder, add: Add) -> Result<Value, AppError> {
             return Err(err);
         }
     };
+    // Added, whatever becomes of this: search then says what is missing.
+    let vectors = library::make_vectors(folder);
     let (reader, row) = find(folder, &id)?;
     let counts = reader.read_counts()?.remove(&id).unwrap_or_default();
     let mut value = about(&row);
@@ -308,6 +310,9 @@ fn add_document(folder: &DataFolder, add: Add) -> Result<Value, AppError> {
         value["left_out"] = json!(chosen.left_out);
     }
     value["text"] = told(&row, &counts);
+    if let Err(err) = vectors {
+        value["not_found_by_meaning"] = err.message().into();
+    }
     Ok(value)
 }
 

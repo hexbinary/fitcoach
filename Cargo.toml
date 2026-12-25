@@ -5,7 +5,7 @@ resolver = "3"
 [workspace.package]
 version = "0.0.0"
 edition = "2024"
-rust-version = "1.89"
+rust-version = "1.94"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/hexbinary/fitcoach"
 # Not on crates.io: this is an application, not a library.
@@ -16,6 +16,7 @@ publish = false
 [workspace.dependencies]
 fitcoach-api = { path = "crates/api" }
 fitcoach-core = { path = "crates/core" }
+fitcoach-meaning = { path = "crates/meaning" }
 fitcoach-sources = { path = "crates/sources" }
 fitcoach-store = { path = "crates/store" }
 fitcoach-text = { path = "crates/text" }
@@ -47,6 +48,14 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 objc2-image-io = { version = "0.3", default-features = false, features = ["std", "CGImageDestination", "CGImageProperties", "CGImageSource", "objc2-core-graphics"] }
 objc2-pdf-kit = { version = "0.3", default-features = false, features = ["std", "PDFDocument", "PDFPage", "objc2-core-graphics"] }
 objc2-vision = { version = "0.3", default-features = false, features = ["std", "VNObservation", "VNRecognizeTextRequest", "VNRequest", "VNRequestHandler", "VNTypes", "objc2-core-graphics"] }
+# Search by meaning (ADR-0012): runs two small models on this computer.
+candle-core = { version = "0.11.1", default-features = false }
+candle-nn = { version = "0.11.1", default-features = false }
+candle-transformers = { version = "0.11.1", default-features = false }
+rayon = "1"
+# Fetches the models. The same version and TLS as connectstack.
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
+tokenizers = { version = "0.23.2", default-features = false, features = ["fancy-regex"] }
 thiserror = "2.0.21"
 zstd = { version = "0.14.5", default-features = false }
 

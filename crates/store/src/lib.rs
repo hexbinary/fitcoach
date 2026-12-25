@@ -14,7 +14,9 @@ mod raw;
 mod records;
 
 pub use folder::{DataFolder, FolderError};
-pub use library::{DocumentRow, FoundPassage, PartRow, PassageRow, ReadCounts, Search, Shown};
+pub use library::{
+    DocumentRow, FoundPassage, LAYOUT, PartRow, PassageRow, ReadCounts, Search, Shown, ToRead,
+};
 pub use lists::{
     ActivityRow, DayRow, ExerciseRow, Listed, NightRow, Range, SessionRow, SetRow, StrengthRow,
 };

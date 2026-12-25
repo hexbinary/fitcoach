@@ -30,6 +30,7 @@ Needs stable Rust. `make tools` installs the two extra cargo commands, and `make
 | `crates/api` | The formats of what a person enters |
 | `crates/core` | What is worked out from that data |
 | `crates/text` | Takes the text out of documents |
+| `crates/meaning` | Runs the two small models that search by meaning |
 | `crates/app` | The `fitcoach` program, with its server and laptop pages |
 | `crates/mobile` | The iPhone app's Rust core |
 | `ios/` | The iPhone app's screens |
@@ -48,6 +49,7 @@ fitcoach exercise list           # your exercise catalog
 fitcoach strength                # strength and physio sessions, set by set
 fitcoach progress                # a suggested next weight per exercise, with the reason
 fitcoach document add <file> ...  # keep a report, paper or book (docs/documents.md)
+fitcoach models get               # once, about 230 MB: search by meaning too, on this computer
 fitcoach search tendon loading   # find passages in them, each with its source
 fitcoach result history ferritin # one lab test over time, once you accepted the values
 fitcoach serve --owner <login>   # answer your phone and laptop (docs/serve.md)

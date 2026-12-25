@@ -74,6 +74,9 @@ One program, `fitcoach`, from a workspace of small crates:
 - `crates/text`: takes the text out of documents, page by page, and draws a
   page (ADR-0010). `mac.rs` calls Apple's frameworks and is the only code
   here with `unsafe`. The text is for finding a place, never for values.
+- `crates/meaning`: runs the two small models that search by meaning
+  (ADR-0012), on this computer. Text in, numbers out; it knows nothing about
+  documents or where the models come from.
 - `crates/app`: the program. Connects the others; no calculations in it.
   `fitcoach serve` is part of it (ADR-0005): the phone and the browser
   call the same functions as the commands. The laptop pages are drawn here

@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use fitcoach_api::{Document, read};
 use fitcoach_core::check;
-use fitcoach_core::library::{passages, query, shares};
+use fitcoach_core::library::{Match, merge, nearest, passages, pick, query, shares};
 use serde_json::{Value, json};
 
 fn words(count: usize, word: &str) -> String {
@@ -209,4 +209,44 @@ fn a_file_of_another_kind_is_refused() {
     assert_eq!(problems(&value, &[]).len(), 2);
     value["files"] = json!([]);
     assert_eq!(problems(&value, &[]), ["files: 1 to 1000"]);
+}
+
+#[test]
+fn the_nearest_vectors_come_first() {
+    let vectors = [
+        (1, vec![0.0, 1.0]),
+        (2, vec![1.0, 0.0]),
+        (3, vec![0.6, 0.8]),
+        // From another model, so it cannot be compared.
+        (4, vec![1.0]),
+        (5, vec![1.0, 0.0]),
+    ];
+    assert_eq!(nearest(&[1.0, 0.0], &vectors), [2, 5, 3, 1]);
+    assert_eq!(nearest(&[1.0, 0.0], &[]), Vec::<i64>::new());
+}
+
+#[test]
+fn what_two_lists_agree_on_comes_first() {
+    assert_eq!(merge(&[vec![1, 2, 3], vec![3, 4]]), [3, 1, 2, 4]);
+    assert_eq!(merge(&[vec![], vec![8, 7]]), [8, 7]);
+    assert_eq!(merge(&[]), Vec::<i64>::new());
+    // The far end of a long list counts for nothing.
+    let long: Vec<i64> = (0..80).collect();
+    assert_eq!(merge(&[long]).len(), 50);
+}
+
+#[test]
+fn one_document_gives_only_so_many_passages() {
+    let list = [("a", 1), ("a", 2), ("a", 3), ("b", 4), ("c", 5), ("b", 6)];
+    let picked = pick(list, |(document, _)| *document, 4, 2);
+    assert_eq!(picked, [("a", 1), ("a", 2), ("b", 4), ("c", 5)]);
+}
+
+#[test]
+fn a_score_says_how_well_a_passage_fits() {
+    let named = |score| Match::of(score).map(Match::name);
+    assert_eq!(named(9.0), Some("close"));
+    assert_eq!(named(3.4), Some("loose"));
+    assert_eq!(named(1.0), None);
+    assert_eq!(named(f32::NAN), None);
 }

@@ -12,6 +12,7 @@ mod import;
 mod library;
 mod list;
 mod media;
+mod models;
 mod pages;
 mod paths;
 mod phone;
@@ -204,15 +205,22 @@ enum Command {
         #[command(subcommand)]
         action: results::Action,
     },
-    /// Find passages in documents by their words. Published knowledge only,
-    /// unless another shelf is asked for. The text is for finding a place:
-    /// check a number on the original page.
+    /// Find passages in documents by their words, and by their meaning once
+    /// `models get` was run. Published knowledge only, unless another shelf
+    /// is asked for. These are the closest passages, not always an answer.
+    /// The text is for finding a place: check a number on the original page.
     Search {
-        /// The words. Their endings do not matter.
+        /// A question, or words to look for.
         #[arg(required = true)]
         words: Vec<String>,
         #[command(flatten)]
         asked: library::Asked,
+    },
+    /// The two small models that search by meaning. They run on this
+    /// computer.
+    Models {
+        #[command(subcommand)]
+        action: models::Action,
     },
     /// Change the athlete's settings.
     Settings {
@@ -456,7 +464,10 @@ fn run(command: Command) -> Result<Outcome, AppError> {
             Ok((progress::list(&folder, today)?, 0))
         }
         Command::Rebuild => {
-            let (value, good) = rebuild::rebuild(&folder, &existing(&folder)?)?;
+            let (mut value, good) = rebuild::rebuild(&folder, &existing(&folder)?)?;
+            if let Some(read) = library::make_vectors(&folder)? {
+                value["passages_read"] = read.into();
+            }
             Ok((value, exit(good)))
         }
         Command::Verify => {
@@ -478,6 +489,7 @@ fn run(command: Command) -> Result<Outcome, AppError> {
         Command::Upgrade { backup_to } => upgrade(&folder, backup_to),
         Command::Document { action } => document::run(&folder, action),
         Command::Result { action } => results::run(&folder, action),
+        Command::Models { action } => models::run(&folder, action),
         Command::Search { words, asked } => {
             Ok((library::search(&folder, &words.join(" "), &asked)?, 0))
         }

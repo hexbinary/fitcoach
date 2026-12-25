@@ -1,5 +1,8 @@
 //! How documents are cut into passages and searched by their words
-//! (ADR-0010 §4).
+//! (ADR-0010 §4), and how what was found by words and by meaning becomes one
+//! list (ADR-0012).
+
+use std::collections::BTreeMap;
 
 /// Raised when the same text would be cut into other passages.
 pub const PASSAGES: u32 = 1;
@@ -152,4 +155,107 @@ pub fn shares(found: &[usize], most: usize) -> Vec<usize> {
         }
     }
     given
+}
+
+/// What a model reads of a passage: where it stands, then what it says.
+#[must_use]
+pub fn whole(title: &str, heading: Option<&str>, text: &str) -> String {
+    format!("{title}\n{}\n{text}", heading.unwrap_or_default())
+}
+
+/// The passages whose vectors are most like the question's, best first.
+///
+/// All vectors have length 1, so the sum of the products says how alike two
+/// are. One of another length is from another model, and is left out.
+#[must_use]
+pub fn nearest(question: &[f32], vectors: &[(i64, Vec<f32>)]) -> Vec<i64> {
+    let mut alike: Vec<(f32, i64)> = vectors
+        .iter()
+        .filter(|(_, vector)| vector.len() == question.len())
+        .map(|(passage, vector)| {
+            let sum = question.iter().zip(vector).map(|(a, b)| a * b).sum();
+            (sum, *passage)
+        })
+        .collect();
+    alike.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+    alike.into_iter().map(|(_, passage)| passage).collect()
+}
+
+/// How far down a list a place still counts.
+const COUNTED: usize = 50;
+/// Softens the difference between the first places. The usual value.
+const SOFTEN: f64 = 60.0;
+
+/// One list from several, by the places in each and not by their scores,
+/// which cannot be compared.
+#[must_use]
+pub fn merge(lists: &[Vec<i64>]) -> Vec<i64> {
+    let mut points: BTreeMap<i64, f64> = BTreeMap::new();
+    for list in lists {
+        for (passage, place) in list.iter().take(COUNTED).zip(0_u32..) {
+            *points.entry(*passage).or_default() += 1.0 / (SOFTEN + f64::from(place));
+        }
+    }
+    let mut merged: Vec<(i64, f64)> = points.into_iter().collect();
+    merged.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+    merged.into_iter().map(|(passage, _)| passage).collect()
+}
+
+/// The first `most` of a list, with at most `each` from one document.
+#[must_use]
+pub fn pick<T, D: Ord>(
+    list: impl IntoIterator<Item = T>,
+    document: impl Fn(&T) -> D,
+    most: usize,
+    each: usize,
+) -> Vec<T> {
+    let mut from: BTreeMap<D, usize> = BTreeMap::new();
+    list.into_iter()
+        .filter(|passage| {
+            let count = from.entry(document(passage)).or_default();
+            *count += 1;
+            *count <= each
+        })
+        .take(most)
+        .collect()
+}
+
+/// How well a passage belongs to a question.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Match {
+    /// It is on the subject.
+    Close,
+    /// Perhaps on the subject. Other words may find something better.
+    Loose,
+}
+
+impl Match {
+    /// Below this, nothing in the tests was ever about the question. The
+    /// lowest passage that was had 3.4.
+    const SHOWN_FROM: f32 = 2.5;
+    /// Every question put in the words of its field had a right passage above
+    /// this. So did a few questions the library had no answer to.
+    const CLOSE_FROM: f32 = 8.0;
+
+    /// What the second model's score says; `None` is too far off to show.
+    /// Measured with `ettin-reranker-32m-v1`: another model needs other lines.
+    #[must_use]
+    pub fn of(score: f32) -> Option<Self> {
+        if score >= Self::CLOSE_FROM {
+            Some(Self::Close)
+        } else if score >= Self::SHOWN_FROM {
+            Some(Self::Loose)
+        } else {
+            None
+        }
+    }
+
+    /// The name answers use.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Close => "close",
+            Self::Loose => "loose",
+        }
+    }
 }

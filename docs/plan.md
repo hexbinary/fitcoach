@@ -147,7 +147,7 @@ As of 2026-12-24. Update this with every step.
 | Late watch uploads | Built, outside the steps: a gap of any length fills in ([ADR-0008](adr/0008-late-watch-uploads.md)), and the pages and `status` say when watch data has stopped |
 | Hourly sync | Not set up. `fitcoach sync` is run by hand |
 | B3b · Training facts | Done: weeks, gaps and recovery ([ADR-0009](adr/0009-training-facts.md)) |
-| B4 · Documents and knowledge base | Pieces 1 to 3 are built ([documents.md](documents.md)). Piece 4 has its public eval, and waits for the owner's documents and questions. Piece 5 is built ([ADR-0011](adr/0011-results.md)). Piece 6 is next ([ADR-0012](adr/0012-search-by-meaning.md)) |
+| B4 · Documents and knowledge base | Pieces 1 to 3 are built ([documents.md](documents.md)). Piece 4 has its public eval, and waits for the owner's documents and questions. Piece 5 is built ([ADR-0011](adr/0011-results.md)). Piece 6 is built ([ADR-0012](adr/0012-search-by-meaning.md)): 37 of the 40 private trial questions |
 | B5a, B3c, B5b, L1 to L3 | Not started. L1 can start |
 
 ### Build track

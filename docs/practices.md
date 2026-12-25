@@ -7,6 +7,7 @@ fitcoach follows [spinstack's practices](https://github.com/hexbinary/spinstack/
 - **Lists are short.** Newest first, with a limit and the number that matched. Values are rounded, units are in the names, and `null` means unknown. Tests hold the size of the default answers.
 - **Tests use temporary folders.** They never read or write a real data folder.
 - **Entered data is refused whole.** A command that enters data names every problem it finds, each by its field, under `problems` in the error, and keeps nothing.
+- **The real models are not part of `make check`.** Its tests use tiny invented ones. Run `make search-eval` after changing search, the models or how text is cut: it holds the public questions to the real models, and fetches those once.
 - **CI on a push is Linux only.** `make check` covers macOS before each commit, and `macos.yml` repeats its lints and tests weekly at night, or when asked with `gh workflow run macos.yml`. GitHub can take too long to supply a macOS machine for a push to wait on one.
 
 ## Dependencies
@@ -25,6 +26,10 @@ A crate is added only when writing it ourselves would be worse. Versions match s
 | `axum` | app | `fitcoach serve` (ADR-0005). HTTP/1 only, without its JSON and form extras: bodies are read as bytes and checked like any entered data |
 | `miniz_oxide` | text | Unpacks e-books, which are zip files (ADR-0010). Already built for connectstack |
 | `objc2` and its `objc2-*` framework crates | text, macOS only | Call what macOS has built in (ADR-0010): PDFKit reads and draws PDFs, Vision recognises text in scans, ImageIO reads photos and writes PNG. The alternatives were a much larger PDF library or a separate install |
+| `candle-core`, `candle-nn`, `candle-transformers` | meaning | Run the two small models that search by meaning (ADR-0012), in Rust, on the processor. They set the oldest Rust that builds fitcoach, 1.94 (ADR-0013). The alternatives no longer have builds for Intel Macs |
+| `tokenizers` | meaning | Cuts text into the pieces those models read. `candle` uses it already |
+| `rayon` | meaning | Holds each of several texts read at once to one thread, which is three times as fast. `candle` uses it already |
+| `reqwest` | app | Fetches the models, only for `fitcoach models get` (ADR-0012). Already built for connectstack |
 | `uniffi` | mobile | Swift bindings for the phone's Rust core (ADR-0006), from Mozilla. MPL-2.0, used unmodified. Its `cli` feature builds `uniffi-bindgen`, which only `make ios` runs |
 | `tower` | tests | Calls the server's routes directly, with no network |
 | `serde` | sources, api, app, mobile | Reads the settings of the `connectstack` and `spinstack` commands, and the formats of entered data |
