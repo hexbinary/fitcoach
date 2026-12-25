@@ -1,6 +1,6 @@
 # ADR-0013: fitcoach needs Rust 1.94
 
-- **Status:** proposed (2026-12-24)
+- **Status:** accepted (2026-12-24)
 - **Decides:** the oldest Rust that builds fitcoach. It was 1.89, the same as connectstack and spinstack.
 
 ## Context
