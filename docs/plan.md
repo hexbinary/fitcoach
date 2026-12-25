@@ -148,7 +148,7 @@ As of 2026-12-25. Update this with every step.
 | Hourly sync | Not set up. `fitcoach sync` is run by hand |
 | B3b · Training facts | Done: weeks, gaps and recovery ([ADR-0009](adr/0009-training-facts.md)) |
 | B4 · Documents and knowledge base | Pieces 1 to 3 are built ([documents.md](documents.md)). Piece 4 has its public eval, and waits for the owner's documents and questions. Piece 5 is built ([ADR-0011](adr/0011-results.md)). Piece 6 is built ([ADR-0012](adr/0012-search-by-meaning.md)): 37 of the 40 private trial questions |
-| B3d · One session and trends | Built ([ADR-0014](adr/0014-one-session-in-detail.md), waiting to be accepted). The athlete's own limits are still to be entered |
+| B3d · One session and trends | Built ([ADR-0014](adr/0014-one-session-in-detail.md)). The athlete's own limits are still to be entered |
 | B5a, B3c, B5b, L1 to L3 | Not started. L1 can start |
 
 ### Build track

@@ -17,4 +17,4 @@ One file per decision, numbered. An accepted ADR is never edited: a later one su
 | [0011](0011-results.md) | Lab results and body scans: copied as printed, checked against the page, used once the athlete accepts them | accepted |
 | [0012](0012-search-by-meaning.md) | Search by words and by meaning, with a small model to put results in order, all on this computer. Replaces part of 0010 | accepted |
 | [0013](0013-minimum-rust.md) | fitcoach needs Rust 1.94, for a repaired dependency | accepted |
-| [0014](0014-one-session-in-detail.md) | One session in detail, pace or power at the same heart rate, weight and steps, and the athlete's own dated limits | proposed |
+| [0014](0014-one-session-in-detail.md) | One session in detail, pace or power at the same heart rate, weight and steps, and the athlete's own dated limits | accepted |

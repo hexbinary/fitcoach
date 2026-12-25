@@ -1,6 +1,6 @@
 # ADR-0014: One session in detail, and trends at the same effort
 
-- **Status:** proposed (2026-12-25)
+- **Status:** accepted (2026-12-25)
 - **Decides:** how fitcoach looks inside a session, compares sessions at the same heart rate, and keeps the athlete's own limits, before Claude's first tools.
 - **Builds on:** ADR-0003 (samples are read one activity at a time), ADR-0004 (entered data), ADR-0009 (worked out when asked, no verdicts).
 
