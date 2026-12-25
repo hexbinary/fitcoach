@@ -80,6 +80,7 @@ fn sessions(reader: &RecordReader, until: Date) -> Result<Vec<Session>, AppError
                 date: row.local_date.parse().map_err(|_| unreadable("date"))?,
                 sport: list::sport(&row.sport).map_err(|_| unreadable("sport"))?,
                 seconds: row.duration_s,
+                moving: row.moving_s,
                 physio: row.physio,
                 possible_duplicate: row.possible_duplicate,
             })
@@ -267,7 +268,18 @@ fn night(found: &Recovery) -> Value {
 fn by_sport(sports: &BTreeMap<Sport, Total>) -> Value {
     let sports: Map<String, Value> = sports
         .iter()
-        .map(|(sport, sum)| (sport.name().to_owned(), total(sum)))
+        .map(|(sport, sum)| {
+            let mut value = total(sum);
+            // Not in the total of all sports: most have none.
+            let travels = !matches!(sport, Sport::Strength | Sport::Mobility | Sport::Cardio);
+            if travels && sum.moving > 0.0 {
+                value["garmin_moving_minutes"] = list::rounded(sum.moving / 60.0, 0);
+                if sum.without_moving > 0 {
+                    value["without_moving"] = json!(sum.without_moving);
+                }
+            }
+            (sport.name().to_owned(), value)
+        })
         .collect();
     sports.into()
 }

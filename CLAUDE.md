@@ -70,7 +70,8 @@ One program, `fitcoach`, from a workspace of small crates:
   and the phone (ADR-0005). Describes only; checks are in `core`.
 - `crates/core`: what is worked out from the data, such as merging recordings
   (ADR-0003). It does no I/O: no files, database, network or clock. Raise
-  `RULES` when the same raw data would give other records.
+  `RULES` when the same raw data would give other records. What happened
+  inside a session is worked out from its samples when asked (ADR-0014).
 - `crates/text`: takes the text out of documents, page by page, and draws a
   page (ADR-0010). `mac.rs` calls Apple's frameworks and is the only code
   here with `unsafe`. The text is for finding a place, never for values.

@@ -3,6 +3,7 @@
 //! Results go to stdout as JSON. Every failure is one JSON object on stderr
 //! with a fixed exit code, and nothing ever prompts.
 
+mod detail;
 mod document;
 mod enter;
 mod facts;
@@ -22,6 +23,7 @@ mod results;
 mod serve;
 mod strength;
 mod sync;
+mod threshold;
 mod watch;
 
 use std::io::Write as _;
@@ -124,6 +126,33 @@ enum Command {
         /// As of this day. Otherwise today.
         #[arg(long, value_name = "YYYY-MM-DD")]
         date: Option<Date>,
+    },
+    /// One session in detail: time in and above a heart-rate range, its
+    /// thirds, running and walking, laps, form, and a Peloton ride against
+    /// its class. Only numbers, no judgement. What was not measured is
+    /// unknown.
+    Session {
+        #[command(flatten)]
+        asked: detail::AskedSession,
+    },
+    /// Pace or power at the same heart rate, session by session, and the
+    /// last 28 days next to the 28 before. Only sessions marked comparable
+    /// count there.
+    Effort {
+        #[command(flatten)]
+        asked: detail::AskedEffort,
+    },
+    /// Weight and steps as 7-day averages, newest first, with how many days
+    /// each rests on. With fewer than 3 an average is unknown.
+    Body {
+        #[command(flatten)]
+        asked: detail::AskedBody,
+    },
+    /// The athlete's own limits, such as the heart rates for easy sessions,
+    /// each with the day it holds from and where it comes from.
+    Threshold {
+        #[command(subcommand)]
+        action: threshold::Action,
     },
     /// List strength and physio sessions, newest first, each set in one
     /// short line in the athlete's weight unit.
@@ -458,6 +487,10 @@ fn run(command: Command) -> Result<Outcome, AppError> {
             let day = date.unwrap_or_else(|| now.date());
             Ok((facts::nights(&folder, day, now.time_zone())?, 0))
         }
+        command @ (Command::Session { .. }
+        | Command::Effort { .. }
+        | Command::Body { .. }
+        | Command::Threshold { .. }) => detail(&folder, command),
         Command::Strength { range } => Ok((strength::sessions(&folder, &range)?, 0)),
         Command::Progress { date } => {
             let today = date.unwrap_or_else(|| jiff::ZonedDateTime::now().date());
@@ -495,6 +528,19 @@ fn run(command: Command) -> Result<Outcome, AppError> {
         }
         other => entry(&folder, other),
     }
+}
+
+/// Sessions and trends, and the limits they are read with (ADR-0014).
+fn detail(folder: &DataFolder, command: Command) -> Result<Outcome, AppError> {
+    let now = jiff::ZonedDateTime::now();
+    let value = match command {
+        Command::Session { asked } => detail::session(folder, &asked)?,
+        Command::Effort { asked } => detail::efforts(folder, &asked, now.date())?,
+        Command::Body { asked } => detail::body(folder, &asked, now.date(), now.time_zone())?,
+        Command::Threshold { action } => threshold::run(folder, action, now.date())?,
+        _ => return Err(AppError::internal("not a command about sessions")),
+    };
+    Ok((value, 0))
 }
 
 /// The commands that enter or delete data.

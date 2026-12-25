@@ -16,6 +16,7 @@ fn done(on: Date, sport: Sport) -> Session {
         date: on,
         sport,
         seconds: Some(1800.0),
+        moving: None,
         physio: false,
         possible_duplicate: false,
     }
@@ -34,6 +35,8 @@ const fn total(sessions: u32) -> Total {
         sessions,
         seconds: 1800.0 * sessions as f64,
         without_time: 0,
+        moving: 0.0,
+        without_moving: sessions,
     }
 }
 

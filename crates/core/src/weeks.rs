@@ -16,6 +16,8 @@ pub struct Session {
     pub sport: Sport,
     /// The training time. `None` is unknown.
     pub seconds: Option<f64>,
+    /// The part of it Garmin saw moving. `None` is unknown.
+    pub moving: Option<f64>,
     /// Whether it was logged as physio, whatever its sport.
     pub physio: bool,
     /// Whether it may be the same as another one.
@@ -31,6 +33,10 @@ pub struct Total {
     pub seconds: f64,
     /// How many have no known time.
     pub without_time: u32,
+    /// The time Garmin saw moving, of those that have one.
+    pub moving: f64,
+    /// How many have no known moving time.
+    pub without_moving: u32,
 }
 
 impl Total {
@@ -39,6 +45,10 @@ impl Total {
         match session.seconds {
             Some(seconds) => self.seconds += seconds,
             None => self.without_time += 1,
+        }
+        match session.moving {
+            Some(seconds) => self.moving += seconds,
+            None => self.without_moving += 1,
         }
     }
 

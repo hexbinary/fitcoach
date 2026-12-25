@@ -33,6 +33,8 @@ pub mod kind {
     pub const DOCUMENT: &str = "document";
     /// [`super::TestResult`], by an id made from where it is printed.
     pub const RESULT: &str = "result";
+    /// [`super::Threshold`], by its limit, sport and day.
+    pub const THRESHOLD: &str = "threshold";
     /// [`super::Settings`], always the item [`super::SETTINGS_ITEM`].
     pub const SETTINGS: &str = "settings";
 }
@@ -742,6 +744,114 @@ pub struct Settings {
     /// The unit weights are shown in. Kilograms until set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weight_unit: Option<Unit>,
+}
+
+/// A limit of the athlete's own (ADR-0014).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Limit {
+    /// The heart rates easy sessions should be in: a range.
+    EasyHr,
+    /// The highest heart rate.
+    MaxHr,
+    /// Heart rate at the aerobic threshold.
+    AerobicHr,
+    /// Heart rate at the lactate threshold.
+    LactateHr,
+    /// The power that can be held for about an hour, in watts.
+    FtpW,
+}
+
+impl Limit {
+    /// Every limit there is.
+    pub const ALL: [Self; 5] = [
+        Self::EasyHr,
+        Self::MaxHr,
+        Self::AerobicHr,
+        Self::LactateHr,
+        Self::FtpW,
+    ];
+
+    /// The name used in the format.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::EasyHr => "easy_hr",
+            Self::MaxHr => "max_hr",
+            Self::AerobicHr => "aerobic_hr",
+            Self::LactateHr => "lactate_hr",
+            Self::FtpW => "ftp_w",
+        }
+    }
+}
+
+/// What a limit rests on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Basis {
+    /// It was measured in a test.
+    Test,
+    /// A clinician said so.
+    Clinician,
+    /// It was worked out or guessed.
+    Estimate,
+    /// A device said so.
+    Device,
+    /// The athlete chose it.
+    Choice,
+}
+
+impl Basis {
+    /// Every basis there is.
+    pub const ALL: [Self; 5] = [
+        Self::Test,
+        Self::Clinician,
+        Self::Estimate,
+        Self::Device,
+        Self::Choice,
+    ];
+
+    /// The name used in the format.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Test => "test",
+            Self::Clinician => "clinician",
+            Self::Estimate => "estimate",
+            Self::Device => "device",
+            Self::Choice => "choice",
+        }
+    }
+}
+
+/// A limit and the day it holds from. A later one takes over; this one
+/// keeps counting for the days before.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Threshold {
+    /// [`FORMAT`].
+    pub format: u32,
+    /// Who entered this version.
+    pub by: By,
+    /// Which limit.
+    pub limit: Limit,
+    /// For this sport only, by its name in the records.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sport: Option<String>,
+    /// The low end, for a range.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub low: Option<f64>,
+    /// The value, or the high end of a range.
+    pub value: f64,
+    /// The first day it holds.
+    pub from: Date,
+    /// What it rests on.
+    pub basis: Basis,
+    /// Where it comes from, in words.
+    pub source: String,
+    /// Taken back: entered by mistake.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub withdrawn: bool,
 }
 
 /// Why a value could not be read as a format.

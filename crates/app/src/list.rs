@@ -91,7 +91,7 @@ pub(crate) fn open(folder: &DataFolder) -> Result<(RecordReader, bool), AppError
     Ok((reader, up_to_date))
 }
 
-fn activity(row: &ActivityRow) -> Value {
+pub(crate) fn activity(row: &ActivityRow) -> Value {
     let mut value = json!({
         "id": row.id,
         "start_local": row.start_local,

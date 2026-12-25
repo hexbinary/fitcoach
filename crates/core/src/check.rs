@@ -6,10 +6,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use fitcoach_api::{
-    By, Document, Exercise, FORMAT, Load, LoggedSet, Media, MediaRef, MediaType, Mode, Origin,
-    PlannedSession, Settings, Shelf, Standing, StrengthLog, TestResult, TextIs, Unit,
+    By, Document, Exercise, FORMAT, Limit, Load, LoggedSet, Media, MediaRef, MediaType, Mode,
+    Origin, PlannedSession, Settings, Shelf, Standing, StrengthLog, TestResult, TextIs, Threshold,
+    Unit,
 };
+use jiff::civil::Date;
 use jiff::{SignedDuration, Timestamp};
+
+use crate::Sport;
 
 /// The heaviest weight accepted, in kilograms: Health Connect's limit too.
 const MOST_KG: f64 = 2_500.0;
@@ -417,7 +421,7 @@ fn partial_date(text: &str) -> bool {
         } else {
             b.is_ascii_digit()
         }
-    }) && whole.parse::<jiff::civil::Date>().is_ok()
+    }) && whole.parse::<Date>().is_ok()
 }
 
 /// Checks one result (ADR-0011 §1 and §2). Whether it is on its page is not
@@ -462,6 +466,36 @@ pub fn result(result: &TestResult) -> Problems {
 pub fn settings(settings: &Settings) -> Problems {
     let mut p = Vec::new();
     format(settings.format, &mut p);
+    p
+}
+
+/// Checks a limit.
+#[must_use]
+pub fn threshold(threshold: &Threshold) -> Problems {
+    let mut p = Vec::new();
+    format(threshold.format, &mut p);
+    name("source", &threshold.source, &mut p);
+    let (least, most) = match threshold.limit {
+        Limit::FtpW => (30.0, 600.0),
+        _ => (60.0, 230.0),
+    };
+    let fine = |value: f64| (least..=most).contains(&value);
+    if !fine(threshold.value) || threshold.low.is_some_and(|low| !fine(low)) {
+        p.push(format!("value: from {least} to {most}"));
+    }
+    match (threshold.limit, threshold.low) {
+        (Limit::EasyHr, None) => p.push("low: easy_hr is a range, such as 120-130".to_owned()),
+        (Limit::EasyHr, Some(low)) if low >= threshold.value => {
+            p.push("low: it is not below the high end".to_owned());
+        }
+        (Limit::EasyHr, _) | (_, None) => {}
+        _ => p.push("low: only easy_hr is a range".to_owned()),
+    }
+    if let Some(sport) = &threshold.sport
+        && !Sport::ALL.iter().any(|known| known.name() == sport)
+    {
+        p.push("sport: not one of the sports in the records".to_owned());
+    }
     p
 }
 

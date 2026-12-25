@@ -18,6 +18,7 @@ fn done(day: i8, sport: Sport, minutes: Option<f64>) -> Session {
         date: march(day),
         sport,
         seconds: minutes.map(|m| m * 60.0),
+        moving: None,
         physio: false,
         possible_duplicate: false,
     }
@@ -28,6 +29,8 @@ const fn total(sessions: u32, minutes: f64, without_time: u32) -> Total {
         sessions,
         seconds: minutes * 60.0,
         without_time,
+        moving: 0.0,
+        without_moving: sessions,
     }
 }
 
@@ -125,4 +128,17 @@ fn all_weeks_add_up_to_every_session() {
     let seconds: f64 = found.iter().map(|week| week.total.seconds).sum();
     assert_eq!((count, seconds), (31, 496.0 * 60.0));
     assert_eq!(weeks(&[], &BTreeSet::new(), march(31)), []);
+}
+
+#[test]
+fn moving_time_is_added_up_and_what_lacks_it_is_counted() {
+    let mut runs = [
+        done(4, Sport::Run, Some(60.0)),
+        done(5, Sport::Run, Some(30.0)),
+    ];
+    runs[0].moving = Some(2400.0);
+    let found = weeks(&runs, &BTreeSet::new(), march(11));
+    let run = found[0].sports[&Sport::Run];
+    assert!((run.moving - 2400.0).abs() < 1e-9);
+    assert_eq!(run.without_moving, 1);
 }

@@ -137,7 +137,7 @@ The test: **would we need this whatever the loop looks like?** Everything on the
 | The server and the phone app around logging | The phone app's daily screens and messages |
 
 ### Where it stands
-As of 2026-12-24. Update this with every step.
+As of 2026-12-25. Update this with every step.
 
 | Step | State |
 |---|---|
@@ -148,6 +148,7 @@ As of 2026-12-24. Update this with every step.
 | Hourly sync | Not set up. `fitcoach sync` is run by hand |
 | B3b · Training facts | Done: weeks, gaps and recovery ([ADR-0009](adr/0009-training-facts.md)) |
 | B4 · Documents and knowledge base | Pieces 1 to 3 are built ([documents.md](documents.md)). Piece 4 has its public eval, and waits for the owner's documents and questions. Piece 5 is built ([ADR-0011](adr/0011-results.md)). Piece 6 is built ([ADR-0012](adr/0012-search-by-meaning.md)): 37 of the 40 private trial questions |
+| B3d · One session and trends | Built ([ADR-0014](adr/0014-one-session-in-detail.md), waiting to be accepted). The athlete's own limits are still to be entered |
 | B5a, B3c, B5b, L1 to L3 | Not started. L1 can start |
 
 ### Build track
@@ -156,6 +157,8 @@ Each step is small, tested, and used by an eval or the learn track before the ne
 **Strength comes before analytics** (2026-12-22). A watch records little of a lift: an earlier coach's watch-only months gave sets mostly without exercise or weight, and its phone logger gave complete ones. Strength is half of what this coach is for, and without logging there is no strength data for the replay or the method to use. So steps S1 to S3 come before B3b.
 
 **Analytics is split** (2026-12-23). Weeks, gaps and recovery need no thresholds, and are enough for the replay. Documents come next, then Claude's first tools, so those can search the documents from the start. Load and zones wait until something asks for them.
+
+**One session in detail comes before Claude's tools** (2026-12-25). It was to follow them. A review of an earlier coach's conversations showed it is what that coach most often had to work out by hand.
 
 | Step | What | Checked by |
 |---|---|---|
@@ -167,9 +170,10 @@ Each step is small, tested, and used by an eval or the learn track before the ne
 | **S3 · Strength history** | History per exercise and a suggested next weight, from the earlier coach's rule, labelled as a default with its source. Laptop pages to read it | Worked examples; the replay |
 | **B3b · Training facts** | What it adds up to, without thresholds: time and count by sport per week, gaps and returns, and recovery against the athlete's own usual, each with how complete it is ([ADR-0009](adr/0009-training-facts.md)) | Data evals, worked examples |
 | **B4 · Documents and knowledge base** | Store, extract text, add, search, cite, with personal records and published knowledge kept apart ([ADR-0010](adr/0010-documents-and-search.md)). Its first content is saved paper and video summaries and the athlete's medical records; the coaching method joins when L2 has written it | Search evals |
-| **B5a · First tools for Claude** | The facts of B3b, the lists that exist and the document search of B4, read-only over MCP. Nothing else | The first coach evals |
-| **B3c · Thresholds and load** | Dated thresholds, heart-rate zones, per-sample load. Only when the replay or the weekly review needs them. ATL/CTL/TSB and per-sport metrics wait until something uses them | Published worked examples |
-| **B5b · The rest of the tools** | One activity, trends: what B5a turns out to lack | Coach evals |
+| **B3d · One session and trends** | One session in detail, pace or power at the same heart rate, 7-day weight and steps, and dated limits ([ADR-0014](adr/0014-one-session-in-detail.md)) | Garmin's and Peloton's own totals; worked examples |
+| **B5a · First tools for Claude** | The facts of B3b and B3d, the lists that exist and the document search of B4, read-only over MCP. Nothing else | The first coach evals |
+| **B3c · Load** | Heart-rate zones and per-sample load. Only when the replay or the weekly review needs them. ATL/CTL/TSB and per-sport metrics wait until something uses them | Published worked examples |
+| **B5b · The rest of the tools** | What B5a turns out to lack | Coach evals |
 
 **B3b in pieces**, each with its command, tests and a check on real data kept private:
 1. **Weeks**, with `known_through` and `watch_days`, which the others use too. Check: all weeks add up to every session and minute in the records.

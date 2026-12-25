@@ -7,7 +7,8 @@ use std::io::Read as _;
 use std::path::Path;
 
 use fitcoach_api::{
-    By, Document, Exercise, Media, PlannedSession, Settings, StrengthLog, Unit, kept, kind, read,
+    By, Document, Exercise, Media, PlannedSession, Settings, StrengthLog, Threshold, Unit, kept,
+    kind, read,
 };
 use fitcoach_core::check::{self, Known};
 use fitcoach_store::{Audit, Content, DataFolder, Fetch, RawStore, RecordStore, Recorded, Source};
@@ -238,6 +239,7 @@ fn parse(item_kind: &str, value: &Value) -> Result<(Value, By), AppError> {
         kind::STRENGTH_LOG => as_kept::<StrengthLog>(value, |v| v.by),
         kind::MEDIA => as_kept::<Media>(value, |v| v.by),
         kind::DOCUMENT => as_kept::<Document>(value, |v| v.by),
+        kind::THRESHOLD => as_kept::<Threshold>(value, |v| v.by),
         kind::SETTINGS => as_kept::<Settings>(value, |v| v.by),
         other => Err(AppError::internal(format!("unknown kind {other}"))),
     }
@@ -348,6 +350,7 @@ impl State {
                 &self.documents,
                 &Format::EXTENSIONS,
             ),
+            kind::THRESHOLD => check::threshold(&read(value).map_err(unreadable)?),
             kind::SETTINGS => check::settings(&read(value).map_err(unreadable)?),
             _ => Vec::new(),
         })

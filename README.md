@@ -45,6 +45,10 @@ fitcoach days --since 2030-01-01 # sleep, HRV, resting heart rate and weight by 
 fitcoach weeks                   # sessions and minutes by sport, week by week
 fitcoach gaps                    # breaks in training, and the weeks before and after
 fitcoach recovery                # sleep, HRV and resting heart rate next to your usual
+fitcoach session --sport run     # one session in detail: heart rate, running and walking, laps, class
+fitcoach effort --sport ride --hr 120-130  # power or pace at the same heart rate, over time
+fitcoach body                    # weight and steps as 7-day averages
+fitcoach threshold list          # your own limits, each with a date and a source
 fitcoach exercise list           # your exercise catalog
 fitcoach strength                # strength and physio sessions, set by set
 fitcoach progress                # a suggested next weight per exercise, with the reason

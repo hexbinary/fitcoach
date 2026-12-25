@@ -37,6 +37,7 @@ pub struct ActivityRow {
     pub title: Option<String>,
     pub indoor: Option<bool>,
     pub duration_s: Option<f64>,
+    pub moving_s: Option<f64>,
     pub distance_m: Option<f64>,
     pub climb_m: Option<f64>,
     pub avg_hr: Option<f64>,
@@ -76,6 +77,8 @@ pub struct SessionRow {
     pub sport: String,
     /// The training time, unless it is doubtful.
     pub duration_s: Option<f64>,
+    /// The part of it Garmin saw moving.
+    pub moving_s: Option<f64>,
     /// Whether it was logged as physio.
     pub physio: bool,
     /// Whether it may be the same as another one.
@@ -115,14 +118,39 @@ impl RecordReader {
         range: Range,
         sport: Option<&str>,
     ) -> Result<Listed<ActivityRow>, RecordError> {
+        self.chosen(range, sport, None)
+    }
+
+    /// The activity with this id, or with a recording of this id.
+    ///
+    /// # Errors
+    ///
+    /// If the database refuses.
+    pub fn activity(&self, id: &str) -> Result<Option<ActivityRow>, RecordError> {
+        let one = Range {
+            since: None,
+            until: None,
+            limit: 1,
+        };
+        Ok(self.chosen(one, None, Some(id))?.rows.pop())
+    }
+
+    fn chosen(
+        &self,
+        range: Range,
+        sport: Option<&str>,
+        id: Option<&str>,
+    ) -> Result<Listed<ActivityRow>, RecordError> {
         const MATCH: &str = "from activity a
             where (:since is null or local_date >= :since)
               and (:until is null or local_date <= :until)
-              and (:sport is null or sport = :sport)";
+              and (:sport is null or sport = :sport)
+              and (:id is null or id = :id
+                   or id = (select activity_id from recording where id = :id))";
         let (since, until) = range.text();
         let found = self.db.query_row(
             &format!("select count(*) {MATCH}"),
-            named_params! { ":since": since, ":until": until, ":sport": sport },
+            named_params! { ":since": since, ":until": until, ":sport": sport, ":id": id },
             |row| row.get(0),
         )?;
         let mut query = self.db.prepare(&format!(
@@ -133,13 +161,15 @@ impl RecordReader {
                      (select id from recording r where r.activity_id = a.id and r.id <> a.id
                       order by id)),
                  (select group_concat(field || ': ' || reason, char(10)) from
-                     (select * from issue where about = a.id order by field, reason))
+                     (select * from issue where about = a.id order by field, reason)),
+                 moving_s
              {MATCH}
              order by start_utc desc, id desc limit :limit"
         ))?;
         let rows = query.query_map(
             named_params! {
-                ":since": since, ":until": until, ":sport": sport, ":limit": range.limit
+                ":since": since, ":until": until, ":sport": sport, ":id": id,
+                ":limit": range.limit
             },
             |row| {
                 Ok(ActivityRow {
@@ -156,6 +186,7 @@ impl RecordReader {
                     avg_power_w: row.get(10)?,
                     also: parts(row.get(11)?),
                     issues: parts(row.get(12)?),
+                    moving_s: row.get(13)?,
                 })
             },
         )?;
@@ -177,7 +208,8 @@ impl RecordReader {
                  exists (select 1 from strength_session s
                      where a.id in (s.id, s.activity_id) and s.kind = 'physio'),
                  exists (select 1 from issue
-                     where about = a.id and reason like 'possible duplicate of %')
+                     where about = a.id and reason like 'possible duplicate of %'),
+                 moving_s
              from activity a where local_date <= ?1 order by local_date, start_utc, id",
         )?;
         let rows = query.query_map([until.to_string()], |row| {
@@ -187,6 +219,7 @@ impl RecordReader {
                 duration_s: row.get(2)?,
                 physio: row.get(3)?,
                 possible_duplicate: row.get(4)?,
+                moving_s: row.get(5)?,
             })
         })?;
         Ok(rows.collect::<Result<_, _>>()?)
@@ -218,6 +251,41 @@ impl RecordReader {
                 resting_hr: row.get(3)?,
             })
         })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// The last weight of each day that has one, in kilograms, up to a day,
+    /// without the doubtful ones.
+    ///
+    /// # Errors
+    ///
+    /// If the database refuses.
+    pub fn weights(&self, until: Date) -> Result<Vec<(String, f64)>, RecordError> {
+        // The later ones of a day come last, and win.
+        let mut query = self.db.prepare(
+            "select date, weight_kg from weigh_in w where date <= ?1
+                 and not exists (select 1 from issue
+                     where about = w.id and field = 'weight_kg')
+             order by date, measured_utc nulls first, id",
+        )?;
+        let rows = query.query_map([until.to_string()], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// The steps of each day that has them, up to a day, without the
+    /// doubtful ones.
+    ///
+    /// # Errors
+    ///
+    /// If the database refuses.
+    pub fn steps(&self, until: Date) -> Result<Vec<(String, i64)>, RecordError> {
+        let mut query = self.db.prepare(
+            "select date, steps from day where date <= ?1 and steps is not null
+                 and not exists (select 1 from issue
+                     where about = day.date and field = 'steps')
+             order by date",
+        )?;
+        let rows = query.query_map([until.to_string()], |row| Ok((row.get(0)?, row.get(1)?)))?;
         Ok(rows.collect::<Result<_, _>>()?)
     }
 

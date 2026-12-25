@@ -71,6 +71,10 @@ fn enough(values: &[f64], least: usize) -> Option<&[f64]> {
     (values.len() >= least).then_some(values)
 }
 
+pub(crate) fn median(sorted: &[f64]) -> Option<f64> {
+    tenth(sorted, 5)
+}
+
 /// The value with this many tenths of the others below it. Between two
 /// values, it is in proportion. Five tenths is the median.
 fn tenth(sorted: &[f64], tenths: usize) -> Option<f64> {
