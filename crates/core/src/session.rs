@@ -63,7 +63,7 @@ pub(crate) fn average<'a>(
             time += sample.seconds;
         }
     }
-    (time > 0.0).then(|| sum / time)
+    (time > 0.0).then_some(sum / time)
 }
 
 /// The time of the samples that count, in seconds.

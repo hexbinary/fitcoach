@@ -71,7 +71,7 @@ fn steepness(samples: &[Sample]) -> Vec<Option<f64>> {
         }
         steepness.push(point(from).zip(point(to)).and_then(|(a, b)| {
             let along = b.0 - a.0;
-            (along >= HALF_WINDOW).then(|| (b.1 - a.1) / along * 100.0)
+            (along >= HALF_WINDOW).then_some((b.1 - a.1) / along * 100.0)
         }));
     }
     steepness
